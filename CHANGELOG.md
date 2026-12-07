@@ -2,6 +2,10 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [1.1.0] - 2026-12-08
+### Fixed
+- Setelah Keluar atau ganti akun dari portal (pesan "akun"), portal dimuat ulang saat aplikasi aktif lagi, sehingga tidak tertinggal di akun lama. Perlu portal versi 15.
+
 ## [1.0.0] - 2026-12-07
 ### Added
 - Pembungkus aplikasi (PWA) untuk Portal Program Kerja CEDC UNPRI: manifest, service worker, ikon, gambar Open Graph.

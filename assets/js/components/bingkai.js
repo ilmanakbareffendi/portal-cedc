@@ -29,11 +29,21 @@ export function mulaiBingkai() {
     pewaktu = setTimeout(tampilkanCadangan, BATAS_TUNGGU_MS);
   };
 
+  // "akun": pengguna menekan Keluar atau ganti akun; Google terbuka di tab terpisah.
+  // Saat aplikasi aktif lagi, portal dimuat ulang agar memakai akun yang baru.
+  let gantiAkun = false;
   window.addEventListener("message", (e) => {
-    if (bacaPesan(e.origin, e.data, SUMBER_PESAN) !== "siap") return;
+    const status = bacaPesan(e.origin, e.data, SUMBER_PESAN);
+    if (status === "akun") { gantiAkun = true; return; }
+    if (status !== "siap") return;
     siap = true;
     clearTimeout(pewaktu);
     pembuka.classList.add("selesai");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !gantiAkun) return;
+    gantiAkun = false;
+    muat();
   });
 
   $("[data-buka-penuh]").href = PORTAL_URL;
