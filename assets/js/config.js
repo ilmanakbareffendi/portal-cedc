@@ -14,3 +14,13 @@ export const SUMBER_PESAN = "portal-cedc";
 // Banner pasang yang ditutup dengan "Nanti" muncul lagi setelah sekian hari.
 export const KUNCI_TUNDA = "portal-cedc:pasang-nanti";
 export const TUNDA_HARI = 7;
+
+// Masuk dengan Google di aplikasi (v1.2.0): pilih akun UNPRI mana pun, bukan akun bawaan browser.
+// clientId = OAuth Client ID publik (bukan rahasia). Kosong = fitur mati, portal memakai akun browser.
+export const MASUK = {
+  clientId: "",
+  domain: "unprimdn.ac.id",
+  kembali: "https://ilmanakbareffendi.github.io/portal-cedc/"
+};
+// Kunci sesi portal (bukan token Google; hanya bukti akun pilihan di portal, berlaku 30 hari).
+export const KUNCI_SESI = "portal-cedc:sesi";

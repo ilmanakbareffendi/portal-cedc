@@ -2,6 +2,14 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [1.2.0] - 2026-12-08
+### Added
+- Masuk dengan Google di aplikasi (`components/masuk.js`, `utils/masuk.js`): pemilih akun Google untuk akun @unprimdn.ac.id, ID token diperiksa portal (v15), kunci sesi 30 hari. Aktif setelah `MASUK.clientId` di config.js diisi. Pesan baru dari portal: kunci, lupa, masuk, keluar.
+### Changed
+- Ikon baru: halaman kalender bergaya flat (bingkai Purple System, sudut terlipat), tulisan CEDC, kilau bintang ungu. Dipakai untuk ikon pasang, pintasan, favicon, dan layar pembuka.
+- Service worker cache dulu lalu perbarui di belakang: layar pembuka tampil seketika walau sinyal lemah (VERSI v1.2.0).
+- Preconnect ke script.google.com.
+
 ## [1.1.0] - 2026-12-08
 ### Fixed
 - Setelah Keluar atau ganti akun dari portal (pesan "akun"), portal dimuat ulang saat aplikasi aktif lagi, sehingga tidak tertinggal di akun lama. Perlu portal versi 15.

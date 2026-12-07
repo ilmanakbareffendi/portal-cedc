@@ -2,6 +2,8 @@
 // Memuat portal Apps Script di dalam iframe dan menyiapkan jalan cadangan bila tidak tampil.
 import { PORTAL_URL, BATAS_TUNGGU_MS, SUMBER_PESAN } from "../config.js";
 import { bacaPesan } from "../utils/perangkat.js";
+import { urlPortal, kunciSah } from "../utils/masuk.js";
+import { sesiAwal, pilihAkun, simpanKunci, lupakanKunci } from "./masuk.js";
 
 const $ = (s) => document.querySelector(s);
 
@@ -10,6 +12,7 @@ export function mulaiBingkai() {
   const pembuka = $("[data-pembuka]");
   let pewaktu = 0;
   let siap = false;
+  let sesi = sesiAwal(); // {idt, nonce} sekali sesudah memilih akun, atau {kunci}
 
   const tampilkanCadangan = () => {
     if (siap) return;
@@ -24,7 +27,7 @@ export function mulaiBingkai() {
     $("[data-status]").hidden = false;
     $("[data-muat]").hidden = false;
     $("[data-cadangan]").hidden = true;
-    iframe.src = PORTAL_URL;
+    iframe.src = urlPortal(PORTAL_URL, sesi);
     clearTimeout(pewaktu);
     pewaktu = setTimeout(tampilkanCadangan, BATAS_TUNGGU_MS);
   };
@@ -35,6 +38,10 @@ export function mulaiBingkai() {
   window.addEventListener("message", (e) => {
     const status = bacaPesan(e.origin, e.data, SUMBER_PESAN);
     if (status === "akun") { gantiAkun = true; return; }
+    if (status === "kunci" && kunciSah(e.data.kunci)) { simpanKunci(e.data.kunci); sesi = { kunci: e.data.kunci }; return; }
+    if (status === "lupa") { lupakanKunci(); sesi = {}; return; }
+    if (status === "masuk") { pilihAkun(); return; }
+    if (status === "keluar") { lupakanKunci(); sesi = {}; if (!pilihAkun()) muat(); return; }
     if (status !== "siap") return;
     siap = true;
     clearTimeout(pewaktu);

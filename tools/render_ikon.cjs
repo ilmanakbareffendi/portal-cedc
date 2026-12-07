@@ -5,7 +5,7 @@ const root = path.join(__dirname, "..");
 const svg = fs.readFileSync(path.join(__dirname, "ikon.svg"), "utf8");
 const font = '<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,400..800&display=block" rel="stylesheet">';
 const varian = (mode) => {
-  if (mode === "maskable") return svg.replace('translate(256 262)', 'translate(256 262) scale(.8)');
+  if (mode === "maskable") return svg.replace('<g id="hal">', '<g transform="translate(256 256) scale(.74) translate(-256 -256)"><g id="hal">').replace('</svg>', '</g></svg>');
   if (mode === "rounded") return svg.replace('<rect width="512" height="512"', '<rect width="512" height="512" rx="112"');
   return svg;
 };
