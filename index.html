@@ -1,0 +1,69 @@
+<!doctype html>
+<!-- Portal Program Kerja CEDC UNPRI, pembungkus aplikasi. (c) 2026 CEDC UNPRI. All rights reserved. -->
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-src https://script.google.com https://*.googleusercontent.com https://accounts.google.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Portal Program Kerja CEDC UNPRI</title>
+<meta name="description" content="Agenda bersama dan laporan bulanan enam unit CEDC UNPRI dalam satu aplikasi.">
+<meta name="theme-color" content="#3D107A">
+<meta name="color-scheme" content="light">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Portal Program Kerja CEDC UNPRI">
+<meta property="og:description" content="Agenda bersama dan laporan bulanan enam unit CEDC dalam satu aplikasi. Masuk dengan akun @unprimdn.ac.id.">
+<meta property="og:image" content="https://ilmanakbareffendi.github.io/portal-cedc/assets/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://ilmanakbareffendi.github.io/portal-cedc/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Portal CEDC">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/img/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/base.css">
+<link rel="stylesheet" href="assets/css/components.css">
+<script type="module" src="assets/js/main.js"></script>
+</head>
+<body>
+<main class="bingkai" data-bingkai>
+  <iframe data-portal title="Portal Program Kerja CEDC UNPRI" allow="clipboard-write" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+</main>
+
+<section class="pembuka" data-pembuka aria-live="polite">
+  <img class="pembuka-ikon" src="assets/img/icon-192.png" alt="" width="96" height="96">
+  <h1 class="pembuka-judul"><span>CEDC UNPRI</span>Portal Program Kerja</h1>
+  <p class="pembuka-status" data-status>Membuka portal…</p>
+  <div class="pembuka-muat" data-muat aria-hidden="true"><span></span></div>
+  <div class="kartu" data-cadangan hidden>
+    <h2 data-cadangan-judul>Portal belum tampil di sini</h2>
+    <p data-cadangan-isi>Biasanya karena Anda belum masuk ke akun Google UNPRI, atau browser memblokir login di dalam aplikasi. Buka portal di jendela penuh, lalu masuk dengan akun @unprimdn.ac.id.</p>
+    <div class="aksi">
+      <a class="tombol isi" data-buka-penuh href="#" rel="noopener">Buka portal</a>
+      <button class="tombol" type="button" data-coba-lagi>Coba lagi</button>
+    </div>
+  </div>
+</section>
+
+<aside class="pasang" data-pasang role="dialog" aria-labelledby="pasang-judul" hidden>
+  <img src="assets/img/icon-192.png" alt="" width="48" height="48">
+  <div class="pasang-teks">
+    <h2 id="pasang-judul">Pasang Portal CEDC</h2>
+    <p data-pasang-isi>Buka portal langsung dari layar utama atau taskbar, tanpa mencari tautan.</p>
+  </div>
+  <div class="aksi">
+    <button class="tombol" type="button" data-pasang-nanti>Nanti</button>
+    <button class="tombol isi" type="button" data-pasang-ya>Pasang</button>
+  </div>
+</aside>
+
+<p class="luring" data-luring role="status" hidden>Tidak ada koneksi internet. Portal akan dimuat ulang saat koneksi kembali.</p>
+</body>
+</html>

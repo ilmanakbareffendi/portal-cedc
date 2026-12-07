@@ -1,0 +1,22 @@
+/* Portal Program Kerja CEDC UNPRI, pembungkus aplikasi. (c) 2026 CEDC UNPRI. All rights reserved. */
+/* Token mengikuti portal varian C "Putih editorial" (Purple System). */
+:root {
+  color-scheme: light only;
+  --p: #3D107A;
+  --pc: #EADFFB;
+  --t: #8A2F7C;
+  --al: #E59CD6;
+  --low: #F7F5FB;
+  --hi: #E7E3EF;
+  --on: #16112A;
+  --onv: #5A5270;
+  --e3: 0 4px 8px 3px rgba(0, 0, 0, .1), 0 1px 3px rgba(0, 0, 0, .18);
+  --ease: cubic-bezier(.2, 0, 0, 1);
+  font: 400 15px/1.5 "Google Sans Flex", "Google Sans", Roboto, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: #fff; color: var(--on); overflow: hidden; }
+button { font: inherit; cursor: pointer; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--t); outline-offset: 2px; }
