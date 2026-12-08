@@ -18,8 +18,7 @@ export function mulaiBingkai() {
   let mulaiMs = 0, putar = 0, keB = 0;
   const tulisStatus = () => {
     const t = teksTunggu(performance.now() - mulaiMs);
-    $("[data-status]").textContent = t;
-    $("[data-status-b]").textContent = t;
+    for (const el of document.querySelectorAll("[data-status], [data-status-b]")) el.textContent = t;
   };
   const hentikanPembuka = () => { clearInterval(putar); clearTimeout(keB); pembuka.setAttribute("aria-busy", "false"); };
   const tampilkanCadangan = () => {
@@ -31,6 +30,8 @@ export function mulaiBingkai() {
 
   const muat = () => {
     siap = false;
+    clearTimeout(pewaktu);
+    pewaktu = setTimeout(tampilkanCadangan, BATAS_TUNGGU_MS);
     pembuka.classList.remove("selesai", "cadangan", "tahap-b");
     pembuka.setAttribute("aria-busy", "true");
     $("[data-cadangan]").hidden = true;
@@ -38,8 +39,6 @@ export function mulaiBingkai() {
     clearInterval(putar); putar = setInterval(tulisStatus, 500);
     clearTimeout(keB); keB = setTimeout(() => pembuka.classList.add("tahap-b"), 900);
     iframe.src = urlPortal(PORTAL_URL, sesi);
-    clearTimeout(pewaktu);
-    pewaktu = setTimeout(tampilkanCadangan, BATAS_TUNGGU_MS);
   };
 
   // "akun": pengguna menekan Keluar atau ganti akun; Google terbuka di tab terpisah.
