@@ -2,6 +2,11 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [1.3.1] - 2026-12-08
+### Fixed
+- Aplikasi bisa macet di layar pembuka di Chrome: service worker kini mengambil kerangka langsung dari server (`cache: reload` saat pasang, `no-cache` saat memperbarui), sehingga berkas lama dan baru tidak tercampur. VERSI v1.3.1.
+- Jaring pengaman: bila modul utama gagal dimulai, kartu "Buka portal / Coba lagi" tampil (paling lambat 15 detik, `assets/js/penyelamat.js`), tidak lagi layar tertutup tanpa tombol.
+
 ## [1.3.0] - 2026-12-08
 ### Changed
 - Layar pembuka baru (mockup disetujui Ilman): A kilau tenang (ikon, bintang ungu berkelip) sekejap, lalu B kerangka Hari ini dengan kilap sampai portal siap; teks status berganti menurut lama menunggu (`teksTunggu`). CSS di `assets/css/pembuka.css`. VERSI v1.3.0.
