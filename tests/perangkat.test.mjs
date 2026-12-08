@@ -39,7 +39,16 @@ test("asalPortal hanya menerima Google", () => {
 test("bacaPesan", () => {
   const o = "https://n-abc-script.googleusercontent.com";
   assert.equal(bacaPesan(o, { sumber: "portal-cedc", status: "siap" }, "portal-cedc"), "siap");
+  assert.equal(bacaPesan(o, { sumber: "portal-cedc", status: "akun" }, "portal-cedc"), "akun");
   assert.equal(bacaPesan(o, { sumber: "lain", status: "siap" }, "portal-cedc"), null);
   assert.equal(bacaPesan(o, "siap", "portal-cedc"), null);
   assert.equal(bacaPesan("https://jahat.example", { sumber: "portal-cedc", status: "siap" }, "portal-cedc"), null);
+});
+
+test("teksTunggu", async () => {
+  const { teksTunggu } = await import("../assets/js/utils/perangkat.js");
+  assert.equal(teksTunggu(0), "Menghubungkan ke Google…");
+  assert.equal(teksTunggu(3000), "Memuat agenda hari ini…");
+  assert.equal(teksTunggu(8000), "Menyiapkan laporan unit…");
+  assert.equal(teksTunggu(11000), "Hampir siap…");
 });

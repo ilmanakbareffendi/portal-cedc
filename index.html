@@ -26,10 +26,12 @@
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<link rel="preconnect" href="https://script.google.com">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,400..700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/base.css">
 <link rel="stylesheet" href="assets/css/components.css">
+<link rel="stylesheet" href="assets/css/pembuka.css">
 <script type="module" src="assets/js/main.js"></script>
 </head>
 <body>
@@ -37,11 +39,35 @@
   <iframe data-portal title="Portal Program Kerja CEDC UNPRI" allow="clipboard-write" referrerpolicy="strict-origin-when-cross-origin"></iframe>
 </main>
 
-<section class="pembuka" data-pembuka aria-live="polite">
-  <img class="pembuka-ikon" src="assets/img/icon-192.png" alt="" width="96" height="96">
-  <h1 class="pembuka-judul"><span>CEDC UNPRI</span>Portal Program Kerja</h1>
-  <p class="pembuka-status" data-status>Membuka portal…</p>
-  <div class="pembuka-muat" data-muat aria-hidden="true"><span></span></div>
+<svg class="simbol" aria-hidden="true"><symbol id="bintang" viewBox="-1 -1 2 2"><path d="M0 -1Q0 0 1 0Q0 0 0 1Q0 0 -1 0Q0 0 0 -1Z"/></symbol></svg>
+<section class="pembuka" data-pembuka aria-live="polite" aria-busy="true">
+  <!-- A: kilau tenang (sekejap), lalu B: kerangka Hari ini sampai portal siap (mockup disetujui Ilman 8 Des) -->
+  <div class="kilau" data-kilau>
+    <div class="kilau-halo">
+      <img class="pembuka-ikon" src="assets/img/icon-192.png" alt="" width="132" height="132">
+      <svg class="bt bt1"><use href="#bintang"/></svg><svg class="bt bt2"><use href="#bintang"/></svg>
+      <svg class="bt bt3"><use href="#bintang"/></svg><svg class="bt bt4"><use href="#bintang"/></svg>
+    </div>
+    <h1 class="pembuka-judul">Portal CEDC</h1>
+    <p class="pembuka-sub">Program kerja CEDC UNPRI</p>
+    <div class="pembuka-muat" data-muat aria-hidden="true"><span></span></div>
+    <p class="pembuka-status" data-status>Menghubungkan ke Google…</p>
+    <p class="pembuka-kaki">Pusat Pengembangan Karir dan Kewirausahaan</p>
+  </div>
+  <div class="kerangka" data-kerangka aria-hidden="true">
+    <div class="kr-atas"><img src="assets/img/icon-192.png" alt="" width="40" height="40"><i class="kr kr-nama"></i><span class="kr-pill"></span></div>
+    <div class="kr-badan">
+      <i class="kr kr-h1"></i><i class="kr w40"></i>
+      <div class="kr-kartu"><svg class="bt bt5"><use href="#bintang"/></svg><svg class="bt bt6"><use href="#bintang"/></svg><i class="kr w50"></i><i class="kr w80"></i><i class="kr w70"></i></div>
+      <p class="kr-sec">Agenda</p>
+      <div class="kr-baris"><span class="kr-jam"><i class="kr w100"></i><i class="kr w70"></i></span><b></b><span class="kr-isi"><i class="kr w90"></i><i class="kr w50"></i></span></div>
+      <div class="kr-baris"><span class="kr-jam"><i class="kr w100"></i><i class="kr w70"></i></span><b></b><span class="kr-isi"><i class="kr w90"></i><i class="kr w50"></i></span></div>
+      <div class="kr-baris"><span class="kr-jam"><i class="kr w100"></i><i class="kr w70"></i></span><b></b><span class="kr-isi"><i class="kr w90"></i><i class="kr w50"></i></span></div>
+      <div class="kr-baris"><span class="kr-jam"><i class="kr w100"></i><i class="kr w70"></i></span><b></b><span class="kr-isi"><i class="kr w90"></i><i class="kr w50"></i></span></div>
+    </div>
+    <div class="kr-toast" data-toast><img src="assets/img/icon-192.png" alt="" width="22" height="22"><span data-status-b>Memuat agenda hari ini…</span><span class="kr-titik"><i></i><i></i><i></i></span></div>
+    <div class="kr-nav"><i class="on"></i><i></i><i></i></div>
+  </div>
   <div class="kartu" data-cadangan hidden>
     <h2 data-cadangan-judul>Portal belum tampil di sini</h2>
     <p data-cadangan-isi>Biasanya karena Anda belum masuk ke akun Google UNPRI, atau browser memblokir login di dalam aplikasi. Buka portal di jendela penuh, lalu masuk dengan akun @unprimdn.ac.id.</p>

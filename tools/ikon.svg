@@ -1,11 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#3D107A"/>
-  <g transform="translate(256 262)">
-    <rect x="-150" y="-140" width="300" height="290" rx="34" fill="#fff"/>
-    <path d="M-150 -106a34 34 0 0 1 34-34h232a34 34 0 0 1 34 34v44h-300z" fill="#8A2F7C"/>
-    <rect x="-92" y="-176" width="28" height="72" rx="14" fill="#E59CD6"/>
-    <rect x="64" y="-176" width="28" height="72" rx="14" fill="#E59CD6"/>
-    <text x="0" y="58" text-anchor="middle" font-family="Google Sans Flex, Google Sans, Roboto, Arial, sans-serif" font-weight="800" font-size="96" letter-spacing="-2" fill="#3D107A">CEDC</text>
-    <rect x="-96" y="86" width="192" height="12" rx="6" fill="#EADFFB"/>
+  <!-- Ikon Portal CEDC v1.2.0: halaman kalender bergaya flat (bingkai empat warna Purple System, sudut terlipat), tulisan CEDC, kilau bintang ungu. -->
+  <rect width="512" height="512" fill="#FFFFFF"/>
+  <g id="hal">
+    <!-- bingkai: kiri dan atas Deep, kanan Accent, bawah Anggur, sudut kanan bawah terlipat -->
+    <path d="M136 96h240a40 40 0 0 1 40 40v196l-84 84H136a40 40 0 0 1-40-40V136a40 40 0 0 1 40-40z" fill="#6A2BC2"/>
+    <path d="M136 96h240a40 40 0 0 1 40 40v40H96v-40a40 40 0 0 1 40-40z" fill="#3D107A"/>
+    <path d="M96 176h44v196H96z" fill="#3D107A"/>
+    <path d="M96 372h236v44H136a40 40 0 0 1-40-40z" fill="#8A2F7C"/>
+    <path d="M416 332l-84 84v-84z" fill="#D9A3E8"/>
+    <rect x="140" y="176" width="232" height="196" fill="#FFFFFF"/>
+    <text x="256" y="302" text-anchor="middle" font-family="Google Sans Flex, Google Sans, Roboto, Arial, sans-serif" font-weight="800" font-size="76" letter-spacing="-1.5" fill="#3D107A">CEDC</text>
+    <rect x="186" y="322" width="140" height="10" rx="5" fill="#E7DDF7"/>
+  </g>
+  <g id="kilau">
+    <path d="M430 24Q430 70 476 70Q430 70 430 116Q430 70 384 70Q430 70 430 24Z" fill="#6A2BC2"/>
+    <path d="M470 118Q470 138 490 138Q470 138 470 158Q470 138 450 138Q470 138 470 118Z" fill="#A56BEA"/>
+    <path d="M380 27Q380 40 393 40Q380 40 380 53Q380 40 367 40Q380 40 380 27Z" fill="#C9A6F5"/>
   </g>
 </svg>

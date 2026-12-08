@@ -36,3 +36,11 @@ export function bacaPesan(origin, data, sumber) {
   if (data.sumber !== sumber || typeof data.status !== "string") return null;
   return data.status;
 }
+
+/** Teks status layar pembuka menurut lama menunggu (md), agar tunggu panjang tidak terasa macet. */
+export function teksTunggu(ms) {
+  if (ms < 2500) return "Menghubungkan ke Google…";
+  if (ms < 6000) return "Memuat agenda hari ini…";
+  if (ms < 10000) return "Menyiapkan laporan unit…";
+  return "Hampir siap…";
+}
