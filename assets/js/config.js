@@ -18,7 +18,7 @@ export const TUNDA_HARI = 7;
 // Masuk dengan Google di aplikasi (v1.2.0): pilih akun UNPRI mana pun, bukan akun bawaan browser.
 // clientId = OAuth Client ID publik (bukan rahasia). Kosong = fitur mati, portal memakai akun browser.
 export const MASUK = {
-  clientId: "",
+  clientId: "574665100174-ovlqq6thru0tj0v4k71f12g20m7o9ekt.apps.googleusercontent.com",
   domain: "unprimdn.ac.id",
   kembali: "https://ilmanakbareffendi.github.io/portal-cedc/"
 };
