@@ -4,18 +4,7 @@
 .bingkai { position: fixed; inset: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 .bingkai iframe { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
 
-/* layar pembuka */
-.pembuka { position: fixed; inset: 0; z-index: 10; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; transition: opacity .3s var(--ease), visibility .3s; }
-.pembuka.selesai { opacity: 0; visibility: hidden; }
-.pembuka-ikon { width: 96px; height: 96px; }
-.pembuka-judul { margin: 0; font-size: 26px; font-weight: 600; color: var(--p); line-height: 1.2; }
-.pembuka-judul span { display: block; font-size: 14px; font-weight: 600; color: var(--t); letter-spacing: .4px; margin-bottom: 4px; }
-.pembuka-status { margin: 0; color: var(--onv); font-size: 14px; }
-.pembuka-muat { width: 160px; height: 4px; border-radius: 2px; background: var(--pc); overflow: hidden; }
-.pembuka-muat span { display: block; width: 40%; height: 100%; background: var(--p); border-radius: 2px; animation: muat 1.2s var(--ease) infinite; }
-@keyframes muat { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-@media (prefers-reduced-motion: reduce) { .pembuka-muat span { animation: none; width: 100%; } }
-
+/* layar pembuka: lihat pembuka.css */
 /* kartu dan tombol */
 .kartu { max-width: 420px; margin-top: 8px; padding: 20px 24px; border: 1px solid var(--hi); border-radius: 20px; text-align: left; }
 .kartu h2 { margin: 0 0 6px; font-size: 17px; font-weight: 600; }

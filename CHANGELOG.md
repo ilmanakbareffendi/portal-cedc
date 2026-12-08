@@ -2,6 +2,10 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [1.3.0] - 2026-12-08
+### Changed
+- Layar pembuka baru (mockup disetujui Ilman): A kilau tenang (ikon, bintang ungu berkelip) sekejap, lalu B kerangka Hari ini dengan kilap sampai portal siap; teks status berganti menurut lama menunggu (`teksTunggu`). CSS di `assets/css/pembuka.css`. VERSI v1.3.0.
+
 ## [1.2.0] - 2026-12-08
 ### Added
 - Masuk dengan Google di aplikasi (`components/masuk.js`, `utils/masuk.js`): pemilih akun Google untuk akun @unprimdn.ac.id, ID token diperiksa portal (v15), kunci sesi 30 hari. Aktif setelah `MASUK.clientId` di config.js diisi. Pesan baru dari portal: kunci, lupa, masuk, keluar.

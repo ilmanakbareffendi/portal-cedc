@@ -1,10 +1,10 @@
 // Portal Program Kerja CEDC UNPRI, pembungkus aplikasi. (c) 2026 CEDC UNPRI. All rights reserved.
 // Menyimpan kerangka aplikasi agar terbuka cepat dan tetap tampil saat luring.
 // Data portal tidak pernah disimpan: portal dimuat langsung dari Google di dalam iframe.
-const VERSI = "portal-cedc-v1.2.0";
+const VERSI = "portal-cedc-v1.3.0";
 const KERANGKA = [
   "./", "index.html", "manifest.webmanifest",
-  "assets/css/base.css", "assets/css/components.css",
+  "assets/css/base.css", "assets/css/components.css", "assets/css/pembuka.css",
   "assets/js/main.js", "assets/js/config.js",
   "assets/js/components/bingkai.js", "assets/js/components/pasang.js", "assets/js/components/luring.js",
   "assets/js/components/masuk.js", "assets/js/utils/perangkat.js", "assets/js/utils/masuk.js",
