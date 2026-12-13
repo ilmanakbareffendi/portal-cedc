@@ -1,23 +1,17 @@
-# Arsitektur
+# Arsitektur (v2.0.0, aplikasi mandiri)
 
 ```
-GitHub Pages (repo ini, publik)            Google (akun pusatkarir)
-index.html  ── iframe ──────────────────▶  script.google.com/.../exec  (Apps Script, deployment tetap)
-  manifest, sw.js, ikon                       └─ iframe googleusercontent: UI portal (Index.html)
-  ◀──────── postMessage {sumber:"portal-cedc", status:"siap"} ──┘
+GitHub Pages (repo ini, publik)                 Google (akun pusatkarir)
+index.html + assets/app (UI portal) ─ fetch POST text/plain ─▶ script.google.com/macros/s/.../exec  (deployment API, Execute as Me, Anyone)
+  manifest, sw.js, ikon                              └─ Api.gs doPost → CEDC_PORTAL (hak per unit dari UNIT_ACCESS) → Sheets + Master Agenda
+accounts.google.com ◀─ pilih akun (ID token di #fragmen) ─ aplikasi ─ {m:"masuk", idt, n} ─▶ server periksa ke tokeninfo → kunci sesi 30 hari
 ```
-
-- Apps Script tidak bisa memasang manifest dan service worker, maka dibuat pembungkus ini.
-- `doGet` portal memakai `setXFrameOptionsMode(ALLOWALL)` agar boleh dibingkai.
-- UI portal mengirim `postMessage` ke `window.top` dengan targetOrigin `https://ilmanakbareffendi.github.io` setelah termuat. Pembungkus hanya menerima pesan dari asal `*.googleusercontent.com` atau `script.google.com` (`utils/perangkat.js`).
-- Tanpa sinyal dalam 12 detik, pembungkus menawarkan "Buka portal" (navigasi penuh ke /exec). Ini jalan untuk pengguna yang belum login (halaman login Google menolak dibingkai) dan browser yang memblokir cookie pihak ketiga (Safari).
-- Service worker hanya menyimpan berkas pembungkus. Isi portal tidak pernah di-cache.
-- Penyimpanan lokal: hanya cap waktu "Nanti" untuk banner pasang. Tidak ada data pribadi.
-
-## Masuk dengan Google (v1.2.0, portal v15)
-Apps Script selalu memakai akun bawaan browser. Di Chrome Android akun bawaan ditentukan HP, sehingga aplikasi terpasang tidak bisa berganti akun lewat Keluar.
-1. Pembungkus membuka `accounts.google.com/o/oauth2/v2/auth` (response_type=id_token, prompt=select_account, hd=unprimdn.ac.id) dengan nonce dan state di sessionStorage.
-2. Google kembali ke halaman ini dengan ID token di #fragmen. Pembungkus memuat portal dengan `?app=1&idt=…&n=…`.
-3. Server portal (Masuk.gs) memeriksa token ke `oauth2.googleapis.com/tokeninfo` (aud, iss, hd, nonce, exp), lalu memberi kunci sesi HMAC 30 hari. Portal mengirim kunci ke pembungkus (pesan "kunci").
-4. Pembukaan berikutnya memakai `?app=1&k=…`; setiap panggilan server membawa kunci. Kunci berakhir: portal mengirim "masuk".
-Pengecualian standar CEDC: kunci sesi disimpan di localStorage. Kunci bukan token Google dan tidak memberi akses ke akun Google; hanya bukti akun pilihan untuk portal. Membatalkan semua kunci: hapus Script Property `PORTAL_RAHASIA`.
+- Tanpa iframe: tidak ada pemuatan bertingkat, tidak ada macet saat dipasang, tidak ada masalah cookie pihak ketiga.
+- Identitas HANYA dari kunci sesi (HMAC, dibuat server setelah ID token Google diperiksa: aud, iss, hd, nonce, exp). Tanpa kunci sah semua metode data ditolak ("KUNCI: ..."). Hak per unit tetap dicek server (UNIT_ACCESS).
+- POST bertipe text/plain berisi JSON {m, a, k} agar tidak ada preflight CORS (Apps Script tidak menjawab OPTIONS). Jawaban {ok, data|error}.
+- UI portal = kode yang sama dengan versi Apps Script lama (server/sumber/portal-ui). Di sini `window.google.script.run` ditiru (components/api.js) sehingga semua panggilan server lewat satu pintu.
+- `window.PORTAL_BOOT` (components/mulai.js) memberi UI: kunci, data terakhir dari perangkat, `segar()` (satu panggilan "awal": sesi + catatan + laporan), `simpan()`, `pesan()` (siap, masuk, keluar, habis).
+- Data terakhir (localStorage `portal-cedc:data`, per akun, maks 14 hari) membuat aplikasi tampil seketika; sementara itu data segar diambil. Selama data masih "basi", simpan ditahan agar revisi tidak bentrok. Dihapus saat Keluar atau kunci berakhir.
+- Kunci sesi di localStorage (`portal-cedc:sesi`): pengecualian standar CEDC; kunci bukan token Google, hanya bukti akun pilihan untuk portal, berlaku 30 hari. Membatalkan semua kunci: hapus Script Property `PORTAL_RAHASIA`.
+- Service worker menyimpan berkas aplikasi saja (cache dulu, perbarui di belakang). Data tidak lewat service worker.
+- Portal lama (iframe v1.3.1 dan web app Apps Script domain UNPRI) tetap ada sebagai jalan darurat ("Portal versi lama" di kartu galat).

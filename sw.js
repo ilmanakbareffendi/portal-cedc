@@ -1,14 +1,15 @@
 // Portal Program Kerja CEDC UNPRI, pembungkus aplikasi. (c) 2026 CEDC UNPRI. All rights reserved.
 // Menyimpan kerangka aplikasi agar terbuka cepat dan tetap tampil saat luring.
-// Data portal tidak pernah disimpan: portal dimuat langsung dari Google di dalam iframe.
-const VERSI = "portal-cedc-v1.3.1";
+// Hanya berkas aplikasi. Data portal tidak lewat service worker (API lintas asal); data terakhir disimpan aplikasi sendiri di localStorage.
+const VERSI = "portal-cedc-v2.0.0";
 const KERANGKA = [
   "./", "index.html", "manifest.webmanifest",
-  "assets/css/base.css", "assets/css/components.css", "assets/css/pembuka.css",
+  "assets/app/app.css", "assets/css/components.css", "assets/css/pembuka.css",
+  "assets/app/model.js", "assets/app/calendar-pilot.js", "assets/app/app.js",
   "assets/js/main.js", "assets/js/penyelamat.js", "assets/js/config.js",
-  "assets/js/components/bingkai.js", "assets/js/components/pasang.js", "assets/js/components/luring.js",
-  "assets/js/components/masuk.js", "assets/js/utils/perangkat.js", "assets/js/utils/masuk.js",
-  "assets/img/icon-192.png", "assets/img/icon-512.png", "assets/img/favicon.svg"
+  "assets/js/components/api.js", "assets/js/components/mulai.js", "assets/js/components/pasang.js", "assets/js/components/luring.js",
+  "assets/js/components/masuk.js", "assets/js/utils/perangkat.js", "assets/js/utils/masuk.js", "assets/js/utils/api.js", "assets/js/utils/cache.js",
+  "assets/img/logo-unpri.png", "assets/img/icon-192.png", "assets/img/icon-512.png", "assets/img/favicon.svg"
 ];
 
 self.addEventListener("install", (e) => {
