@@ -290,6 +290,29 @@ button.stat:hover .v{color:var(--p)}
 .segr input{position:absolute;opacity:0;pointer-events:none}
 .segr label:has(input:checked){background:var(--sc);color:var(--on-sc);font-weight:600}
 .segr label:has(input:focus-visible){outline:2px solid var(--t);outline-offset:-2px}
+/* Jadwal bulan aktif program (13 Des 2026) */
+.jd{border:1px solid var(--olv);border-radius:16px;padding:12px 14px 14px;margin:16px 0 0}
+.jd legend{padding:0 6px;font-size:13px;font-weight:600;color:var(--onv)}
+.jdo{display:flex;gap:10px;align-items:flex-start;padding:8px 2px;cursor:pointer}
+.jdo input{margin:2px 0 0;accent-color:var(--p);width:18px;height:18px;flex:none}
+.jdo b{display:block;font-weight:600}.jdo small{display:block;font-size:12.5px;color:var(--onv)}
+.jdb{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:2px 0 8px 28px}
+.jdb label{position:relative;cursor:pointer}
+.jdb input{position:absolute;opacity:0;inset:0}
+.jdb span{display:block;text-align:center;padding:6px 0;border:1px solid var(--olv);border-radius:10px;font-size:13px}
+.jdb input:checked+span{background:var(--pc);border-color:var(--p);color:var(--on-pc);font-weight:600}
+.jdb input:focus-visible+span{outline:2px solid var(--t);outline-offset:2px}
+.jinfo{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font-size:13px;color:var(--onv);margin:8px 0 0}
+.jl{border:0;background:none;padding:2px 0;color:var(--s);font-weight:600;font-size:13px;white-space:nowrap}
+.jmirip:not(:empty){margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--wtc);font-size:13px;line-height:1.45}
+.jmirip .jl{margin-left:4px}
+.joff{margin:18px 0 0;border-top:1px solid var(--olv);padding-top:10px}
+.joff summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--onv);padding:6px 0}
+.jnote{font-size:12.5px;color:var(--onv);margin:2px 0 8px}
+.joff ul{list-style:none;margin:0;padding:0}
+.joff li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--mid)}
+.joff li b{display:block;font-weight:500}.joff li small{display:block;font-size:12.5px;color:var(--onv)}
+@media (max-width:560px){.jdb{grid-template-columns:repeat(4,1fr)}}
 
 /* Portal Program Kerja CEDC UNPRI. (c) CEDC UNPRI. Varian C "Putih editorial". */
 /* panel detail */
