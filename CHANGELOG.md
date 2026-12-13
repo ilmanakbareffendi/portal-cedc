@@ -2,6 +2,14 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.1.0] - 2026-12-13
+### Added
+- Jadwal bulan aktif per program: Setiap bulan, Bulan tertentu, atau Sesuai kegiatan (bawaan). Program hanya tampil di Laporan, Perlu tindakan, dan hitungan "n dari m" pada bulan aktifnya: jadwal cocok, ada kegiatan terhubung, diaktifkan manual, laporan sudah tersimpan, atau bulan program dibuat. Tenggat tetap tanggal 5 bulan berikutnya.
+- Daftar lipat "program tidak dijadwalkan" di Laporan dengan tombol "Aktifkan bulan ini"; lembar laporan program menampilkan jadwal, alasan tampil, "Ubah jadwal", dan "Batalkan aktif bulan ini".
+- Program baru: pilihan jadwal dan saran program mirip yang sudah ada ("Pakai program ini").
+### Changed
+- Teks pemberitahuan luring disesuaikan dengan data lokal v2 (data terakhir tetap bisa dilihat).
+
 ## [2.0.1] - 2026-12-13
 ### Fixed
 - Kartu "Masuk dengan Google" tidak bisa ditekan: kartu tidak diposisikan di tengah dan tertutup lapisan pembuka serta bilah atas portal. Kini di tengah dan di atas semuanya (z-index pembuka 100).

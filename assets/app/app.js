@@ -1,3 +1,61 @@
+// Jadwal bulan aktif per program (keputusan Ilman 13 Des 2026). Modul murni: Node, Apps Script, dan UI portal.
+// Mode: monthly = Setiap bulan, months = Bulan tertentu (1-12), activity = Sesuai kegiatan.
+// Program AKTIF di bulan X bila: laporan X sudah tersimpan, ATAU diaktifkan manual untuk X, ATAU ada kegiatan
+// terhubung di X (jadwal/tanggal aktual, tidak dibatalkan), ATAU X = bulan program dibuat, ATAU jadwalnya cocok.
+// Program tidak aktif tidak tampil di Perlu tindakan, Laporan, dan hitungan "n dari m". Tenggat tetap tgl 5 bulan berikutnya.
+(function(root, build){
+  const api=build();
+  if(typeof module!=="undefined") module.exports=api; else root.CEDC_JADWAL=api;
+})(globalThis,function(){
+  "use strict";
+  const MODES=["monthly","months","activity"];
+  const B3=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+  const isMonth=s=>typeof s==="string"&&/^\d{4}-(0[1-9]|1[0-2])$/.test(s);
+  const list=v=>Array.isArray(v)?v:String(v??"").split(",");
+  // Bentuk baku di objek program (API dan UI): {mode, bulan:[1..12], tambah:["YYYY-MM"], dibuat:"YYYY-MM"|""}.
+  const baca=j=>{
+    j=j||{};
+    const mode=MODES.includes(j.mode)?j.mode:"monthly";
+    const bulan=[...new Set(list(j.bulan).map(x=>Number(String(x).trim())).filter(n=>Number.isInteger(n)&&n>=1&&n<=12))].sort((a,b)=>a-b);
+    const tambah=[...new Set(list(j.tambah).map(x=>String(x).trim()).filter(isMonth))].sort();
+    return {mode:mode==="months"&&!bulan.length?"activity":mode,bulan:mode==="months"?bulan:[],tambah,dibuat:isMonth(j.dibuat)?j.dibuat:""};
+  };
+  // Baris tab PROGRAMS (kolom kosong pada program lama = Setiap bulan).
+  const dariBaris=r=>baca({mode:r&&r.schedule_mode||"monthly",bulan:r&&r.schedule_months,tambah:r&&r.extra_months,dibuat:r&&r.created_month});
+  const keBaris=j=>{const x=baca(j);return {schedule_mode:x.mode,schedule_months:x.bulan.join(",")||null,extra_months:x.tambah.join(",")||null,created_month:x.dibuat||null};};
+  // Hanya jadwal (tanpa kegiatan, manual, laporan). Bulan dibuat tidak membatasi bulan lalu: program yang dibuat
+  // tgl 1-5 masih bisa dipakai melaporkan bulan sebelumnya.
+  const terjadwal=(j,mo)=>{
+    const x=baca(j);if(!isMonth(mo)) return false;
+    if(x.mode==="monthly") return true;
+    if(x.mode==="months") return x.bulan.includes(Number(mo.slice(5,7)));
+    return false;
+  };
+  // Kegiatan bentuk UI {program,day,actual,status,published,kind}; baris Sheets dinormalkan dulu lewat kegiatanBaris.
+  const kegiatanBaris=a=>({program:a.program_id||"",day:a.scheduled_date||"",actual:a.actual_date||"",status:a.status,published:a.published===true,kind:a.classification});
+  const kegiatanDi=(acts,pid,mo)=>(acts||[]).filter(a=>a&&a.program===pid&&a.published&&a.kind!=="draft"&&a.status!=="cancelled"&&(String(a.day||"").slice(0,7)===mo||String(a.actual||"").slice(0,7)===mo));
+  // Alasan program aktif di bulan mo, atau null. ctx: {kegiatan:jumlah, laporan:boolean}.
+  const alasan=(j,mo,ctx={})=>{
+    const x=baca(j);
+    if(ctx.laporan) return "laporan";
+    if(x.tambah.includes(mo)) return "manual";
+    if(ctx.kegiatan>0) return "kegiatan";
+    if(x.dibuat&&x.dibuat===mo) return "baru";
+    return terjadwal(x,mo)?"jadwal":null;
+  };
+  const aktif=(j,mo,ctx)=>alasan(j,mo,ctx)!==null;
+  // Tambah/hapus bulan aktif manual. Mengembalikan jadwal baru (tidak mengubah masukan).
+  const aktifkan=(j,mo,on=true)=>{const x=baca(j);if(!isMonth(mo)) return x;const s=new Set(x.tambah);on?s.add(mo):s.delete(mo);return baca({...x,tambah:[...s]});};
+  const teks=j=>{const x=baca(j);return x.mode==="monthly"?"Setiap bulan":x.mode==="activity"?"Sesuai kegiatan":ringkasBulan(x.bulan);};
+  // [2,3,4,5,6,9,10,11,12] -> "Feb-Jun, Sep-Des"
+  const ringkasBulan=b=>{
+    const out=[];let i=0;
+    while(i<b.length){let k=i;while(k+1<b.length&&b[k+1]===b[k]+1)k++;out.push(k-i>=2?B3[b[i]-1]+"–"+B3[b[k]-1]:b.slice(i,k+1).map(n=>B3[n-1]).join(", "));i=k+1;}
+    return out.join(", ");
+  };
+  return {MODES,B3,isMonth,baca,dariBaris,keBaris,terjadwal,kegiatanBaris,kegiatanDi,alasan,aktif,aktifkan,teks,ringkasBulan};
+});
+
 (()=>{
 // ===== 00_dasar.js
 // Portal Program Kerja CEDC UNPRI. UI redesain 7 Des 2026 (varian C "Putih editorial").
@@ -128,6 +186,11 @@ const queue=()=>mine(a=>a.status!=="cancelled"&&((a.kind==="draft"&&a.source!=="
 const waiting=()=>mine(a=>!a.published&&a.kind!=="draft"&&a.status!=="cancelled");
 const needResult=()=>mine(a=>a.published&&a.kind==="report"&&a.program&&a.status==="scheduled"&&a.day<today());
 const reportOf=(p,mo)=>db.reports.find(r=>r.program===p?.id&&r.month===mo);
+// Jadwal bulan aktif (13 Des 2026, sheets/jadwal.js): program tidak aktif tidak tampil di Laporan, Perlu tindakan, dan hitungan n/m.
+const JD=globalThis.CEDC_JADWAL;
+const progAlasan=(p,mo)=>JD.alasan(p?.jadwal,mo,{kegiatan:JD.kegiatanDi(db.activities,p.id,mo).length,laporan:!!reportOf(p,mo)});
+const progsDue=mo=>programs().filter(p=>progAlasan(p,mo)!==null);
+const progsOff=mo=>programs().filter(p=>progAlasan(p,mo)===null);
 function rows(p,mo){
   const r=reportOf(p,mo),st=r&&cloud.get(r.id);
   return m.rollup(db,p,mo,r).map(i=>{const snap=st?.rows?.find(x=>x.id===i.id);return snap&&i.eligible===0&&snap.eligible>0&&["COUNT","SUM"].includes(i.method)?{...i,...snap}:i;});
@@ -198,7 +261,7 @@ function todoItems(){
   needResult().forEach(a=>out.push({count:1,u:a.unit,t:a.title+" belum dicatat hasilnya",s:fShort(a.day)+" · "+(prg(a.program)?.name||""),acts:btn("Catat hasil",'data-result-id="'+esc(a.id)+'"',"tonal")}));
   const td=today(),dd=dnum(td),mo=dd<=5?addMonth(td.slice(0,7),-1):td.slice(0,7);
   if(dd<=5||dd>=20){
-    const miss=programs().filter(p=>!reportOf(p,mo)).length;
+    const miss=progsDue(mo).filter(p=>!reportOf(p,mo)).length;
     if(miss)out.push({count:0,u:unit,t:miss+" program belum dilaporkan untuk "+fMonth(mo),s:"Batas 5 "+fMonth(addMonth(mo,1)),acts:btn("Isi laporan",'data-go="laporan" data-m="'+mo+'"',"tonal")});
   }
   return out;
@@ -217,7 +280,7 @@ function todoCard(){
 function beranda(){
   const td=today(),ws=monStart(td),mo=td.slice(0,7);
   const week=pubAll().filter(a=>a.day>=ws&&a.day<=add(ws,6)&&a.status!=="cancelled");
-  const ps=programs(),done=ps.filter(p=>reportOf(p,mo)).length,pc=ps.length?Math.round(done/ps.length*100):0;
+  const ps=progsDue(mo),done=ps.filter(p=>reportOf(p,mo)).length,pc=ps.length?Math.round(done/ps.length*100):0;
   const who=unit==="ANALIS"?"tim CEDC":"tim "+unit;
   let h='<div class="hero"><div><h1>'+greet()+', <b>'+esc(who)+'</b></h1><p class="lede">'+fDay(td)+(unit==="ANALIS"?" · CEDC, semua unit":" · "+esc(UNAME[unit]))+' · '+week.length+' kegiatan pekan ini</p></div>'+tear(td)+'</div>';
   h+=statsRow(td,week,ps,done,pc)+(owned()?todoCard():"");
@@ -360,22 +423,23 @@ function monthRibbon(mo,ps,cur){
     (mo<cur?'<button class="icon-btn" type="button" data-m="'+addMonth(mo,1)+'" aria-label="Bulan berikutnya">'+I.r+'</button>':"")+'<span class="note nm0" id="report-storage">'+esc(cloudMsg)+'</span></div>';
 }
 function laporan(){
-  const mo=route.m,ps=programs(),cur=today().slice(0,7);
+  const mo=route.m,ps=progsDue(mo),cur=today().slice(0,7);
   if(route.prog&&ps.some(p=>p.id===route.prog))active=route.prog;
   if(!ps.some(p=>p.id===active))active=ps[0]?.id||"";
   const head=owned()?btn(I.plus+"Program baru",'data-act="new-program"',"fill"):unit==="ANALIS"?btn("Unduh tabel BI",'data-act="export"'):"";
   let h='<div class="crumb"><button type="button" data-go="beranda">Beranda</button>›<span>Laporan bulanan</span></div><div class="hd2 end"><div><h1>Laporan program <b>'+fMonth(mo)+'</b></h1><p class="lede">Satu laporan per program per bulan. Kolom dari kegiatan terisi otomatis. Kosong tidak dihitung nol.</p></div>'+head+'</div>';
   h+=monthRibbon(mo,ps,cur);
   if(!recordsLoaded||(live&&!cloudReady&&cloudMsg.startsWith("Memuat")))return h+skel(5);
-  if(!ps.length)return h+'<div class="card">'+empty("Belum ada program","Buat program dulu. Program tidak perlu punya agenda.")+'</div>';
+  if(!programs().length)return h+'<div class="card">'+empty("Belum ada program","Buat program dulu. Program tidak perlu punya agenda.")+'</div>';
+  if(!ps.length)return h+'<div class="card">'+empty("Tidak ada program wajib lapor "+fMonth(mo),"Program unit ini tidak dijadwalkan bulan ini dan belum punya kegiatan terhubung.")+'</div>'+jadwalOff(mo);
   h+='<div class="lp"><ul class="pl" id="pl">'+ps.map(q=>{const [c,l]=pstat(q,mo);return '<li><button type="button" data-prog="'+esc(q.id)+'" class="'+(q.id===active?"on":"")+'"><b>'+esc(q.name)+'</b><span>'+(unit==="ANALIS"?'<span class="tag u" style="--c:'+cv(q.unit)+'">'+q.unit+'</span> ':'')+'<span class="tag '+c+'">'+l+'</span></span></button></li>';}).join("")+'</ul>';
-  return h+'<div>'+reportSheet(prg(active),mo)+'</div></div>';
+  return h+'<div>'+reportSheet(prg(active),mo)+'</div></div>'+jadwalOff(mo);
 }
 function reportSheet(p,mo){
   const r=reportOf(p,mo),rs=rows(p,mo),filled=rs.filter(i=>i.status==="Lengkap").length,st=r&&cloud.get(r.id),can=owned()&&p.unit===unit;
   const linked=db.activities.filter(a=>a.program===p.id&&a.published&&(a.day.slice(0,7)===mo||(a.actual||"").slice(0,7)===mo));
   const saved=r?(st?"Tersimpan (revisi "+st.revision+")":"Tersimpan"):"Belum ada laporan tersimpan";
-  let h='<form class="card" id="report-form"><h2>'+esc(p.name)+'</h2><div class="meta">'+p.unit+' · '+rs.length+' indikator · '+fMonth(mo)+' · '+saved+'</div>'+(p.goal?'<p class="note">'+esc(p.goal)+'</p>':'')+
+  let h='<form class="card" id="report-form"><h2>'+esc(p.name)+'</h2><div class="meta">'+p.unit+' · '+rs.length+' indikator · '+fMonth(mo)+' · '+saved+'</div>'+jadwalInfo(p,mo,can)+(p.goal?'<p class="note">'+esc(p.goal)+'</p>':'')+
     '<div class="lin"><i style="width:'+(rs.length?filled/rs.length*100:0)+'%"></i></div><div class="meta mb4">'+filled+' dari '+rs.length+' indikator terisi</div>'+
     (rs.length?'<div>'+rs.map(i=>indRow(i,r,can)).join("")+'</div>':'<p class="note">Program ini belum memiliki indikator. Laporan tetap bisa disimpan.</p>');
   h+=can?'<div class="fld mt16"><textarea name="notes" id="report-notes" maxlength="1000" placeholder=" ">'+esc(r?.notes)+'</textarea><label for="report-notes">Catatan bulan ini (opsional)</label></div><p class="note">Realisasi dari kegiatan mengikuti tanggal aktual (WIB), bukan tanggal jadwal.</p><div class="err" id="report-error" role="alert" hidden></div><div class="ed-acts flat"><button class="btn fill" type="submit">Simpan laporan</button></div>'
@@ -405,6 +469,91 @@ async function saveReport(p,raw,notes,button,mo=route.m){
     render();snack("Laporan "+p.name+" tersimpan di Google Sheets.");
   }finally{button.disabled=false;}
 }
+
+// ===== 07b_jadwal.js
+// Jadwal bulan aktif program (13 Des 2026; aturan di sheets/jadwal.js): pilihan jadwal, info alasan aktif,
+// daftar program tidak terjadwal + "Aktifkan bulan ini", dialog Ubah jadwal. Dipakai tampilan web dan HP.
+const JALASAN={jadwal:"sesuai jadwal",kegiatan:"ada kegiatan terhubung",manual:"diaktifkan manual",laporan:"laporan sudah tersimpan",baru:"program baru bulan ini"};
+const JOPSI=[["monthly","Setiap bulan","Wajib lapor tiap bulan"],["months","Bulan tertentu","Wajib lapor di bulan terpilih; bulan lain hanya bila ada kegiatan"],["activity","Sesuai kegiatan","Wajib lapor hanya di bulan yang punya kegiatan terhubung"]];
+function jadwalFields(j){
+  j=JD.baca(j);
+  const bln='<div class="jdb"'+(j.mode==="months"?"":" hidden")+'>'+JD.B3.map((b,i)=>'<label><input type="checkbox" name="jbulan" value="'+(i+1)+'"'+(j.bulan.includes(i+1)?" checked":"")+'><span>'+b+'</span></label>').join("")+'</div>';
+  return '<fieldset class="jd"><legend>Jadwal laporan</legend>'+JOPSI.map(([v,t,s])=>'<label class="jdo"><input type="radio" name="jmode" value="'+v+'"'+(j.mode===v?" checked":"")+'><span><b>'+t+'</b><small>'+s+'</small></span></label>'+(v==="months"?bln:"")).join("")+'</fieldset>';
+}
+// Nilai mentah formulir (tanpa validasi), untuk draf yang belum disimpan.
+const jadwalMentah=form=>{const d=new FormData(form);return {mode:d.get("jmode")||"monthly",bulan:d.getAll("jbulan").map(Number)};};
+function jadwalCek(raw,base){
+  if(raw.mode==="months"&&!(raw.bulan||[]).length)throw new Error("Pilih minimal satu bulan, atau pilih Sesuai kegiatan.");
+  return JD.baca({...JD.baca(base),mode:raw.mode,bulan:raw.bulan||[]});
+}
+document.addEventListener("change",e=>{if(e.target.name==="jmode"){const b=e.target.closest(".jd")?.querySelector(".jdb");if(b)b.hidden=e.target.value!=="months";}});
+// Baris info jadwal pada lembar laporan program.
+function jadwalInfo(p,mo,can){
+  const al=progAlasan(p,mo);
+  return '<div class="jinfo"><span>Jadwal: <b>'+esc(JD.teks(p.jadwal))+'</b>'+(al&&al!=="jadwal"?' · tampil '+fMonth(mo)+' karena '+JALASAN[al]:'')+'</span>'+
+   (can?'<button type="button" class="jl" data-jubah="'+esc(p.id)+'">Ubah jadwal</button>'+(al==="manual"?'<button type="button" class="jl" data-jaktif="'+esc(p.id)+'" data-jm="'+mo+'" data-jon="0">Batalkan aktif bulan ini</button>':''):'')+'</div>';
+}
+// Program yang tidak wajib lapor di bulan mo (dilipat), dengan tombol Aktifkan bulan ini.
+function jadwalOff(mo){
+  const off=progsOff(mo);if(!off.length)return "";
+  return '<details class="joff"><summary>'+off.length+' program tidak dijadwalkan '+fMonth(mo)+'</summary><p class="jnote">Tidak wajib lapor bulan ini. Tampil otomatis bila ada kegiatan terhubung, atau aktifkan manual bila program tetap dikerjakan.</p><ul>'+
+   off.map(p=>'<li><span><b>'+esc(p.name)+'</b><small>'+(unit==="ANALIS"?esc(p.unit)+' · ':'')+esc(JD.teks(p.jadwal))+'</small></span>'+(owned()&&p.unit===unit?'<button type="button" class="jl" data-jaktif="'+esc(p.id)+'" data-jm="'+mo+'" data-jon="1">Aktifkan bulan ini</button>':'')+'</li>').join("")+'</ul></details>';
+}
+function jadwalForm(p){
+  dlg.innerHTML='<form id="jadwal-form" data-id="'+esc(p.id)+'"><div class="dh"><button class="icon-btn" type="button" data-act="close-dlg" aria-label="Tutup">'+I.x+'</button><h2 id="dlgT">Jadwal program</h2><button class="btn fill" type="submit">Simpan</button></div><div class="db">'+
+   '<p class="note m0"><b>'+esc(p.name)+'</b> · '+esc(p.unit)+'</p>'+jadwalFields(p.jadwal)+
+   '<p class="note">Tenggat tetap tanggal 5 bulan berikutnya. Bulan yang laporannya sudah tersimpan tetap tampil.</p><div class="err" id="dlg-error" role="alert" hidden></div></div></form>';
+  if(!dlg.open)dlg.showModal();
+}
+async function setJadwal(p,j,msg){
+  const q={...p,jadwal:JD.baca(j)};
+  await persist("program",q);Object.assign(p,q);save();
+  render();snack(msg);
+}
+async function submitJadwal(f){
+  const p=prg(f.dataset.id);if(!p)return;
+  const j=jadwalCek(jadwalMentah(f),p.jadwal);
+  await setJadwal(p,j,"Jadwal "+p.name+": "+JD.teks(j)+".");dlg.close();
+}
+document.addEventListener("click",async e=>{
+  const t=e.target.closest("[data-jubah],[data-jaktif]");if(!t||t.disabled)return;
+  e.stopPropagation();
+  const d=t.dataset,p=prg(d.jubah||d.jaktif);if(!p||!owned()||p.unit!==unit)return;
+  if(d.jubah){jadwalForm(p);return;}
+  const on=d.jon==="1";t.disabled=true;
+  try{await setJadwal(p,JD.aktifkan(p.jadwal,d.jm,on),on?p.name+" aktif untuk "+fMonth(d.jm)+".":p.name+" tidak lagi aktif manual untuk "+fMonth(d.jm)+".");}
+  catch(err){fail(err);}finally{t.disabled=false;}
+},true);
+// Program baru: tampilkan program unit yang sudah ada dan namanya mirip, agar PIC memilih yang sudah ada (keputusan Ilman 13 Des).
+function miripHtml(name){
+  const p=String(name||"").trim()?HPL.mirip(name,programs().filter(x=>x.unit===unit)):null;
+  return p?'<b>Sudah ada program mirip:</b> '+esc(p.name)+' ('+esc(JD.teks(p.jadwal))+'). Bila tujuannya sama, pakai program ini. <button type="button" class="jl" data-jpakai="'+esc(p.id)+'">Pakai program ini</button>':"";
+}
+const miripBox=name=>'<div class="jmirip" id="jMirip" aria-live="polite">'+miripHtml(name)+'</div>';
+document.addEventListener("input",e=>{
+  const f=e.target.form;if(e.target.name!=="name"||!f||!["program-form","hpProg"].includes(f.id))return;
+  const box=$("#jMirip");if(box)box.innerHTML=miripHtml(e.target.value);
+});
+document.addEventListener("click",async e=>{
+  const t=e.target.closest("[data-jpakai]");if(!t||t.disabled)return;
+  e.stopPropagation();const pid=t.dataset.jpakai,p=prg(pid);if(!p||!owned()||p.unit!==unit)return;
+  t.disabled=true;
+  try{
+    const top=hpMode?hpTop():null;
+    if(top&&top.o==="program"){
+      pdraft=null;
+      if(top.from==="buat"){hdraft.program=pid;hdraft.lapor=true;hpBack(hs.st.length>=2&&hs.st[hs.st.length-2].o==="pilih"?2:1);snack("Program "+p.name+" terpilih.");return;}
+      const a=act(top.aid);
+      if(a&&related(a)){const u=m.classify(db,unit,{...a},"report",pid);await persist("activity",u);Object.assign(a,u);save();hpBack(1);snack("Kegiatan terhubung ke "+p.name+".");return;}
+      hpBack(1);hpOpen("lengkapi",{id:pid,m:hs.m});return;
+    }
+    const f=$("#program-form");if(!f)return;
+    const a=act(f.dataset.id);
+    if(a){await classify(a.id,"report",pid);dlg.close();return;}
+    if(f.dataset.from==="buat"){draft.program=pid;draft.lapor=true;dlg.close();render();snack("Program "+p.name+" terpilih.");return;}
+    dlg.close();active=pid;go({p:"laporan",prog:pid,m:route.m});
+  }catch(err){fail(err);}finally{t.disabled=false;}
+},true);
 
 // ===== 08_panel.js
 // Panel detail kegiatan di samping (di HP: lembar bawah). Semua aksi kegiatan ada di sini.
@@ -489,8 +638,9 @@ function programForm(a,from){
   const intro=from==="buat"?'Setelah disimpan, Anda kembali ke formulir kegiatan dengan program ini terpilih.':a?'Setelah disimpan, kegiatan <b>'+esc(a.title)+'</b> langsung terhubung. Tidak membuat agenda atau undangan baru.':'Program '+esc(unit)+' bisa disimpan tanpa agenda. Laporan bulanannya diisi terpisah.';
   dlg.innerHTML='<form id="program-form"'+(a?' data-id="'+esc(a.id)+'"':'')+(from?' data-from="'+from+'"':'')+'><div class="dh"><button class="icon-btn" type="button" data-act="close-dlg" aria-label="Tutup">'+I.x+'</button><h2 id="dlgT">Program baru</h2><button class="btn fill" type="submit">Simpan program</button></div><div class="db">'+
    '<p class="note m0">'+intro+'</p>'+
-   '<div class="fld"><input id="new-name" name="name" required maxlength="110" placeholder=" "><label for="new-name">Nama program</label></div>'+
+   '<div class="fld"><input id="new-name" name="name" required maxlength="110" placeholder=" "><label for="new-name">Nama program</label></div>'+miripBox(a?.title)+
    '<div class="fld"><input id="new-goal" name="goal" maxlength="500" placeholder=" "><label for="new-goal">Tujuan atau luaran (opsional)</label></div>'+
+   jadwalFields({mode:"activity"})+
    '<div class="bubble" aria-live="polite"><strong>Saran dari contoh unit</strong><span id="suggest">'+esc(sug?"Contoh: "+sug.name+". "+sug.example:"Sebutkan luaran agar indikatornya bisa dibedakan.")+'</span>'+
    '<div class="line mt12"><div class="fld w-full"><input id="reply" maxlength="250" placeholder=" "><label for="reply">Jawaban singkat (opsional)</label></div>'+btn("Balas",'data-act="reply"',"tonal")+'</div><p id="reply-out" class="mt8"></p>'+(sug?btn("Pakai contoh indikator",'data-act="suggest"',"text"):"")+'</div>'+
    '<div class="hd2"><h3>Indikator (opsional)</h3>'+btn(I.plus+"Tambah indikator",'data-act="indicator"',"text")+'</div><div id="definitions" class="pform m0"></div>'+
@@ -908,7 +1058,7 @@ function hpTodo(){
   const td=today(),mo=hpReportMonth();
   const lapor=mine(a=>hpCanLapor(a)&&a.day<=td).sort((x,y)=>(x.day+x.start).localeCompare(y.day+y.start));
   const cek=[...waiting(),...queue()];
-  const prog=programs().map(p=>{const r=reportOf(p,mo),rs=rows(p,mo);return {p,rs,k:HPL.lengkap(rs,!!r),pc:HPL.capaian(rs)};}).filter(x=>!x.k.done);
+  const prog=progsDue(mo).map(p=>{const r=reportOf(p,mo),rs=rows(p,mo);return {p,rs,k:HPL.lengkap(rs,!!r),pc:HPL.capaian(rs)};}).filter(x=>!x.k.done);
   const und=calDrafts();
   return {lapor,cek,prog,und,mo,n:lapor.length+cek.length+prog.length+und.length};
 }
@@ -1159,11 +1309,12 @@ function hpRing(n,t){
   return '<svg class="hring" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26"/>'+(v?'<circle class="v" cx="32" cy="32" r="26" stroke-dasharray="'+(v*C).toFixed(1)+' '+C.toFixed(1)+'"/>':'')+'<text x="32" y="37">'+n+'/'+t+'</text></svg>';
 }
 function hpLaporan(){
-  const mo=hs.m,cur=today().slice(0,7),ps=programs(),all=unit==="ANALIS";
+  const mo=hs.m,cur=today().slice(0,7),ps=progsDue(mo),all=unit==="ANALIS";
   let h='<section class="hpg"><div class="htop"><span class="sp"></span><button type="button" class="hib" data-hact="cari" aria-label="Cari">'+J.cari+'</button>'+hpPill()+'</div><h1 class="h1">Laporan</h1><p class="hsub">Program bulanan '+(all?"CEDC, semua unit":"unit "+esc(unit))+'</p>';
   const months=Array.from({length:7},(_,i)=>addMonth(cur,i-5));if(!months.includes(mo))months.unshift(mo);
   h+='<div class="hmon" id="hpMon">'+months.map(x=>'<button type="button" data-hmonth="'+x+'" aria-pressed="'+(x===mo)+'">'+(x===mo?fMonth(x):B3[+x.slice(5,7)-1]+(x.slice(0,4)!==cur.slice(0,4)?" "+x.slice(2,4):""))+'</button>').join("")+'</div>';
   if(!recordsLoaded||(live&&!cloudReady&&cloudMsg.startsWith("Memuat")))return h+skel(5)+'</section>';
+  if(programs().length&&!ps.length)return h+hpEmpty("Tidak ada program wajib lapor","Program unit ini tidak dijadwalkan "+fMonth(mo)+" dan belum punya kegiatan terhubung.")+jadwalOff(mo)+'</section>';
   if(!ps.length)return h+hpEmpty("Belum ada program",owned()?"Buat program lewat tombol di bawah. Program tidak perlu punya agenda.":"Belum ada program terdaftar.")+(owned()?'<button type="button" class="hlink" data-hact="program-baru">'+J.plus+'Program baru</button>':'')+'</section>';
   const st=ps.map(p=>({p,...hpProgStat(p,mo)})),done=st.filter(x=>x.r).length,miss=st.filter(x=>!x.k.done).length,dl=addMonth(mo,1)+"-05";
   h+='<div class="hrc">'+hpRing(done,ps.length)+'<div><b>'+done+' dari '+ps.length+' terlapor</b><small>Tenggat '+dnum(dl)+' '+B3[mnum(dl)]+' '+dl.slice(0,4)+(dl<today()&&miss?' · <em class="late">lewat</em>':'')+'</small><small>'+(miss?miss+" program masih perlu diisi":"Semua program lengkap")+'</small></div></div>';
@@ -1172,6 +1323,7 @@ function hpLaporan(){
     const sub=x.pc!==null?'Capaian <em class="pc '+HPL.dotCls(x.pc)+'">'+x.pc+'%</em>':(x.r?"Belum ada angka capaian":"Belum diisi");
     return '<button type="button" class="hpr" data-hprog="'+esc(x.p.id)+'" data-hmo="'+mo+'">'+hpDot("","sd "+HPL.dotCls(x.pc))+'<span class="bd"><b>'+esc(x.p.name)+'</b><small>'+(all?hpU(x.p.unit)+' · ':'')+sub+' · '+(x.acts?x.acts+" kegiatan":"belum ada kegiatan")+'</small></span><span class="hlab">'+x.k.label+'</span></button>';
   }).join("");
+  h+=jadwalOff(mo);
   if(owned())h+='<button type="button" class="hlink" data-hact="program-baru">'+J.plus+'Program baru</button>';
   if(cloudMsg&&!cloudMsg.startsWith("Tersimpan")&&live)h+='<p class="hhint">'+esc(cloudMsg)+'</p>';
   return h+'</section>';
@@ -1192,6 +1344,7 @@ function hpLengkapi(top){
   const x=hpProgStat(p,mo),can=owned()&&p.unit===unit,from=hs.s==="tindakan"?"Perlu tindakan":"Laporan";
   let b='<button type="button" class="hbk" data-hclose>'+J.back+'<span>'+from+'</span></button><div><div class="hmeta"><span class="hlab">'+(x.k.done?"Lengkap":x.k.filled?"Sebagian":"Belum diisi")+'</span>'+esc(p.unit)+' · '+fMonth(mo)+'</div><h1 class="h1 s">'+esc(p.name)+'</h1>';
   if(p.goal)b+='<p class="hsub">'+esc(p.goal)+'</p>';
+  b+=jadwalInfo(p,mo,can);
   b+='<div class="lin"><i style="width:'+(x.k.n?x.k.filled/x.k.n*100:x.r?100:0)+'%"></i></div><p class="hhint m0" id="hpFill">'+x.k.filled+' dari '+x.k.n+' indikator terisi'+(x.r?"":", belum disimpan")+'</p>';
   b+='<div class="hleg">'+hpDot("","sd ok")+'≥ 100%'+hpDot("","sd wt")+'60-99%'+hpDot("","sd lt")+'< 60%'+hpDot("","sd none")+'belum diisi</div>';
   b+='<form id="hpRep" data-hform="laporan" data-id="'+esc(p.id)+'" data-mo="'+mo+'">'+(x.rs.length?x.rs.map(i=>hpIndCard(i,x.r,can)).join(""):'<p class="hhint">Program ini belum memiliki indikator. Laporan tetap bisa disimpan.</p>');
@@ -1227,7 +1380,7 @@ const HPMETHOD={COUNT:["Hitung jumlah kegiatan","Tiap kegiatan terlaksana = 1"],
 const HPMICON={COUNT:J.sync,SUM:J.sync,MANUAL:J.pen,STAGE:J.flag};
 function hpProgramStart(from,aid){
   const a=act(aid),name=from==="buat"?hdraft.title:a?.title||"";
-  pdraft={name:"",goal:"",inds:[],open:-1,hint:name};
+  pdraft={name:"",goal:"",inds:[],open:-1,hint:name,jadwal:{mode:"activity",bulan:[]}};
   hpOpen("program",{from,aid:aid||""});
 }
 function hpIndEditor(x,n){
@@ -1245,6 +1398,7 @@ function hpProgram(top){
   else if(top.from==="buat")b+='<p class="hhint m0">Setelah disimpan, Anda kembali ke kegiatan baru dengan program ini terpilih.</p>';
   b+=hpFl("Nama program",'<input name="name" required maxlength="110" value="'+esc(pdraft.name)+'" placeholder="Misalnya Konsultasi Karir Mahasiswa">',"big");
   b+=hpFl("Tujuan atau luaran (opsional)",'<input name="goal" maxlength="500" value="'+esc(pdraft.goal)+'">');
+  b+=miripBox(pdraft.name||pdraft.hint)+jadwalFields(pdraft.jadwal);
   b+='<div class="hsug" id="hpPSug">'+(sug?'<b>Contoh unit:</b> '+esc(sug.name)+'. '+esc(sug.example):'Sebutkan luaran agar indikatornya bisa dibedakan.')+(sug&&!pdraft.inds.length?'<br><button type="button" class="hlink m" data-hact="pakai-contoh">Pakai contoh indikator</button>':'')+'</div>';
   if(a)b+='<div class="wcard pdk"><div class="hrl">Dari kegiatan</div><div class="hev" style="--c:'+cv(a.unit)+'"><span class="ln"></span><span class="bd"><b>'+esc(a.title)+'</b><small>'+esc(fShort(a.day))+' · otomatis terhubung</small></span></div></div>';
   b+='</div><div class="pgr">'+hpSec("Indikator",pdraft.inds.length)+'<div id="hpInds">'+pdraft.inds.map((x,n)=>n===pdraft.open?hpIndEditor(x,n):'<button type="button" class="hind" data-hindopen="'+n+'"><span class="ic">'+HPMICON[x.method]+'</span><span class="bd"><b>'+esc(x.name||"(tanpa nama)")+'</b><small>'+esc(x.measure||"satuan belum diisi")+' · '+HPMETHOD[x.method][0]+'</small></span>'+J.chd+'</button>').join("")+'</div>';
@@ -1253,13 +1407,14 @@ function hpProgram(top){
   return {body:b+'</div></div></form>',foot:(hpW()?'<span class="hfn">'+(a?"Setelah disimpan, kegiatan ini langsung terhubung ke program.":top.from==="buat"?"Setelah disimpan, Anda kembali ke kegiatan dengan program ini terpilih.":"Program tampil di Laporan "+esc(unit)+" mulai bulan ini.")+'</span>':'')+hpBig("Simpan program",'data-hsubmit="program"')};
 }
 function hpProgSync(form){
-  const d=new FormData(form);pdraft.name=d.get("name")||"";pdraft.goal=d.get("goal")||"";
+  const d=new FormData(form);pdraft.name=d.get("name")||"";pdraft.goal=d.get("goal")||"";if($(".jd",form))pdraft.jadwal=jadwalMentah(form);
   $$(".hied",form).forEach(el=>{const x=pdraft.inds[+el.dataset.hidx];if(x)$$("[data-hf]",el).forEach(i=>{x[i.dataset.hf]=i.value;});});
 }
 async function hpSaveProgram(top){
   const form=$("#hpProg");if(form)hpProgSync(form);
+  const j=jadwalCek(pdraft.jadwal||{mode:"monthly"},{dibuat:today().slice(0,7)});
   const p=m.addProgram({...db,programs:[...db.programs]},unit,uuid(),pdraft.name,pdraft.goal,pdraft.inds.map(x=>({name:x.name,measure:x.measure,method:x.method,definition:x.definition||""})));
-  await persist("program",p);db.programs.push(p);save();pdraft=null;
+  p.jadwal=j;await persist("program",p);db.programs.push(p);save();pdraft=null;
   if(top.from==="buat"){hdraft.program=p.id;hdraft.lapor=true;hpBack(hs.st.length>=2&&hs.st[hs.st.length-2].o==="pilih"?2:1);snack("Program tersimpan dan terpilih.");return;}
   const a=act(top.aid);
   if(a&&related(a)){const u=m.classify(db,unit,{...a},"report",p.id);await persist("activity",u);Object.assign(a,u);save();hpBack(1);snack("Program tersimpan. Kegiatan terhubung ke "+p.name+".");return;}
@@ -1540,7 +1695,7 @@ function hpHariKanan(){
     const t=hpTodo(),it=hpTodoItems(t).slice(0,3);
     h+='<div class="wcard tc"><div class="wch"><span class="n">'+t.n+'</span><span class="bd"><b>Perlu tindakan</b><small>'+(t.n?"Menunggu Anda":"Semua beres")+'</small></span>'+(t.n?'<button type="button" class="hlink" data-hgo="tindakan">Lihat semua'+J.chr+'</button>':'')+'</div>'+it.map(([ti,sub,btn,at])=>'<div class="wti act" role="button" tabindex="0" '+at+'><span class="bd"><b>'+esc(ti)+'</b><small>'+sub+'</small></span>'+btn+'</div>').join("")+'</div>';
   }
-  const mo=hpReportMonth(),ps=programs(),done=ps.filter(p=>reportOf(p,mo)).length,dl=addMonth(mo,1)+"-05";
+  const mo=hpReportMonth(),ps=progsDue(mo),done=ps.filter(p=>reportOf(p,mo)).length,dl=addMonth(mo,1)+"-05";
   h+='<div class="wcard rc">'+hpRing(done,ps.length)+'<div><b>Laporan '+BULAN[mnum(mo+"-01")]+'</b><small>'+done+' dari '+ps.length+' terlapor · tenggat '+dnum(dl)+' '+B3[mnum(dl)]+'</small><button type="button" class="hlink" data-hgo="laporan" data-hm="'+mo+'">Buka laporan'+J.chr+'</button></div></div>';
   const ws=monStart(today()),list=pub().filter(a=>a.status!=="cancelled");
   h+='<div class="wcard wk"><div class="hrl">Pekan ini</div><div class="wwk">'+Array.from({length:7},(_,i)=>{const x=add(ws,i),us=[...new Set(onDay(list,x).map(a=>a.unit))].slice(0,3);
@@ -1563,12 +1718,13 @@ function hpGridHead(days){
 
 /* Laporan: tabel program */
 function hpLaporanW(){
-  const mo=hs.m,cur=today().slice(0,7),ps=programs(),all=unit==="ANALIS";
+  const mo=hs.m,cur=today().slice(0,7),ps=progsDue(mo),all=unit==="ANALIS";
   const act0=owned()?'<button type="button" class="hfill" data-hact="program-baru">'+J.plus+'Program baru</button>':all?'<button type="button" class="hob" data-hact="export">Unduh tabel BI</button>':"";
   let h='<section class="hpg wl"><div class="wph"><div><h1 class="h1">Laporan</h1><p class="hsub">Program bulanan '+(all?"CEDC, semua unit":esc(unit))+'</p></div>'+act0+'</div>';
   const months=Array.from({length:7},(_,i)=>addMonth(cur,i-5));if(!months.includes(mo))months.unshift(mo);
-  h+='<div class="hmon wmon" id="hpMon">'+months.map(x=>{const ok=ps.length&&ps.every(p=>reportOf(p,x));return '<button type="button" data-hmonth="'+x+'" aria-pressed="'+(x===mo)+'">'+(ok&&x!==mo?J.ok:"")+(x===mo||x.slice(0,4)!==cur.slice(0,4)?fMonth(x):BULAN[mnum(x+"-01")])+'</button>';}).join("")+'</div>';
+  h+='<div class="hmon wmon" id="hpMon">'+months.map(x=>{const px=progsDue(x),ok=px.length&&px.every(p=>reportOf(p,x));return '<button type="button" data-hmonth="'+x+'" aria-pressed="'+(x===mo)+'">'+(ok&&x!==mo?J.ok:"")+(x===mo||x.slice(0,4)!==cur.slice(0,4)?fMonth(x):BULAN[mnum(x+"-01")])+'</button>';}).join("")+'</div>';
   if(!recordsLoaded||(live&&!cloudReady&&cloudMsg.startsWith("Memuat")))return h+skel(5)+'</section>';
+  if(programs().length&&!ps.length)return h+hpEmpty("Tidak ada program wajib lapor","Program "+(all?"CEDC":"unit ini")+" tidak dijadwalkan "+fMonth(mo)+" dan belum punya kegiatan terhubung.")+jadwalOff(mo)+'</section>';
   if(!ps.length)return h+hpEmpty("Belum ada program",owned()?"Buat program lewat tombol Program baru. Program tidak perlu punya agenda.":"Belum ada program terdaftar.")+'</section>';
   const st=ps.map(p=>({p,...hpProgStat(p,mo)})),done=st.filter(x=>x.r).length,miss=st.filter(x=>!x.k.done).length,dl=addMonth(mo,1)+"-05",dlT=dnum(dl)+" "+B3[mnum(dl)];
   const inMo=db.activities.filter(a=>a.published&&a.status!=="cancelled"&&a.kind!=="draft"&&a.day.slice(0,7)===mo&&(all||a.unit===unit)),lk=inMo.filter(a=>a.program).length;
@@ -1580,7 +1736,7 @@ function hpLaporanW(){
     const can=owned()&&x.p.unit===unit,cap=x.pc!==null?hpDot("","sd "+HPL.dotCls(x.pc))+'<b>'+x.pc+'%</b>':hpDot("","sd none")+'<span>'+(x.r?"Tanpa angka":"Belum diisi")+'</span>';
     const stt=x.k.done?'<span class="mut">Tersimpan</span>':'<em class="late">tenggat '+dlT+'</em>';
     return '<div class="wtr" role="row" data-hprog="'+esc(x.p.id)+'" data-hmo="'+mo+'" tabindex="0"><span class="pn"><b>'+esc(x.p.name)+'</b><small>'+(all?hpU(x.p.unit)+' · ':'')+(x.acts?x.acts+" kegiatan":"belum ada kegiatan")+'</small></span><span class="cp">'+cap+'</span><span><span class="hlab">'+x.k.label+'</span></span><span>'+stt+'</span><span class="ac">'+(can&&!x.k.done?'<span class="hob sm">Lengkapi</span>':'<span class="hl2">Buka</span>')+'</span></div>';
-  }).join("")+'</div>';
+  }).join("")+'</div>'+jadwalOff(mo);
   if(cloudMsg&&!cloudMsg.startsWith("Tersimpan")&&live)h+='<p class="hhint">'+esc(cloudMsg)+'</p>';
   return h+'</section>';
 }
@@ -1731,14 +1887,14 @@ async function submitActivity(f){
 }
 async function submitProgram(f){
   const a=act(f.dataset.id),defs=$$(".def",f).map(el=>Object.fromEntries($$("[data-field]",el).map(x=>[x.dataset.field,x.value])));
-  const d=new FormData(f),p=m.addProgram({...db,programs:[...db.programs]},unit,uuid(),d.get("name"),d.get("goal"),defs);
-  await persist("program",p);db.programs.push(p);save();
+  const d=new FormData(f),j=jadwalCek(jadwalMentah(f),{dibuat:today().slice(0,7)}),p=m.addProgram({...db,programs:[...db.programs]},unit,uuid(),d.get("name"),d.get("goal"),defs);
+  p.jadwal=j;await persist("program",p);db.programs.push(p);save();
   if(a){const u=m.classify(db,unit,{...a},"report",p.id);await persist("activity",u);Object.assign(a,u);save();}
   if(f.dataset.from==="buat"){draft.program=p.id;draft.lapor=true;dlg.close();render();snack("Program tersimpan dan terpilih untuk kegiatan ini.");return;}
   active=p.id;dlg.close();go({p:"laporan",prog:p.id,m:a?(a.actual||a.day).slice(0,7):route.m});
   snack("Program tersimpan. Laporan bulanannya belum dibuat.");
 }
-const errBox={"activity-form":"#form-error","report-form":"#report-error","program-form":"#dlg-error"};
+const errBox={"activity-form":"#form-error","report-form":"#report-error","program-form":"#dlg-error","jadwal-form":"#dlg-error"};
 document.addEventListener("submit",async e=>{
   const f=e.target;e.preventDefault();
   try{
@@ -1750,6 +1906,7 @@ document.addEventListener("submit",async e=>{
       snack(a.status==="done"?"Hasil tersimpan. Status: Terlaksana.":a.status==="cancelled"?"Kegiatan dicatat dibatalkan.":"Status kegiatan tersimpan.");
     }
     else if(f.id==="program-form")await submitProgram(f);
+    else if(f.id==="jadwal-form")await submitJadwal(f);
     else if(f.id==="report-form"){
       const p=prg(active),d=new FormData(f);
       const raw=Object.fromEntries(p.indicators.map(i=>[i.id,{target:d.get("target-"+i.id),actual:d.get("actual-"+i.id),stage:d.get("stage-"+i.id),noActivity:d.has("zero-"+i.id)}]));
