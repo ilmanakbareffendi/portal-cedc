@@ -2,6 +2,11 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.0.1] - 2026-12-13
+### Fixed
+- Kartu "Masuk dengan Google" tidak bisa ditekan: kartu tidak diposisikan di tengah dan tertutup lapisan pembuka serta bilah atas portal. Kini di tengah dan di atas semuanya (z-index pembuka 100).
+- Jaring pengaman 15 detik (`penyelamat.js`) menimpa kartu masuk dengan kartu "Portal belum bisa dibuka"; kini tidak aktif bila layar pembuka sudah menampilkan kartu.
+
 ## [2.0.0] - 2026-12-13
 ### Changed
 - Aplikasi mandiri tanpa iframe: UI portal dilayani langsung dari GitHub Pages dan mengambil data lewat API JSON Apps Script (fetch POST text/plain, identitas dari kunci sesi Masuk dengan Google). Mengatasi macet saat dipasang di Chrome, muat awal lambat, dan cookie pihak ketiga.

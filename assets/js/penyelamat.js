@@ -5,7 +5,7 @@
   setTimeout(function () {
     var pembuka = document.querySelector("[data-pembuka]");
     var kartu = document.querySelector("[data-cadangan]");
-    if (!pembuka || !kartu || pembuka.classList.contains("selesai") || !kartu.hidden) return;
+    if (!pembuka || !kartu || pembuka.classList.contains("selesai") || pembuka.classList.contains("cadangan") || !kartu.hidden) return;
     var ulang = document.querySelector("[data-coba-lagi]");
     if (ulang) ulang.addEventListener("click", function () { location.reload(); });
     pembuka.classList.add("cadangan");

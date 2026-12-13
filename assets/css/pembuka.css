@@ -1,7 +1,7 @@
 /* Portal Program Kerja CEDC UNPRI, pembungkus aplikasi. (c) 2026 CEDC UNPRI. All rights reserved. */
 /* Layar pembuka (mockup disetujui Ilman 8 Des 2026): A kilau tenang sekejap, lalu B kerangka Hari ini sampai portal siap. */
 .simbol { position: absolute; width: 0; height: 0; overflow: hidden; }
-.pembuka { position: fixed; inset: 0; z-index: 10; background: #fff; transition: opacity .3s var(--ease), visibility .3s; }
+.pembuka { position: fixed; inset: 0; z-index: 100; background: #fff; transition: opacity .3s var(--ease), visibility .3s; }
 .pembuka.selesai { opacity: 0; visibility: hidden; }
 .bnt { position: absolute; fill: var(--a, #6A2BC2); animation: kelip 2.4s ease-in-out infinite; }
 @keyframes kelip { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.55); opacity: .45; } }
@@ -52,6 +52,6 @@
 .kr-nav { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 0 calc(22px + env(safe-area-inset-bottom)); background: #F7F4FB; border-top: 1px solid #ECE6F4; display: flex; justify-content: space-around; }
 .kr-nav i { width: 60px; height: 30px; border-radius: 15px; background: #ECE6F4; } .kr-nav i.on { background: #E2D3F8; }
 /* kartu cadangan tampil di atas keduanya */
-.pembuka [data-cadangan] { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100% - 40px)); background: #fff; box-shadow: var(--e3); z-index: 2; }
+.pembuka [data-cadangan], .pembuka [data-masuk] { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100% - 40px)); background: #fff; box-shadow: var(--e3); z-index: 2; }
 .pembuka.cadangan .kilau, .pembuka.cadangan .kerangka { opacity: .25; }
 @media (prefers-reduced-motion: reduce) { .bnt, .kr, .kr-titik i, .pembuka-muat span { animation: none; } .pembuka-muat span { width: 100%; } }
