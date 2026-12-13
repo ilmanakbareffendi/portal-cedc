@@ -1,6 +1,6 @@
 # Portal CEDC (aplikasi)
 
-Pembungkus aplikasi untuk **Portal Program Kerja CEDC UNPRI**. Buka
+Aplikasi mandiri (PWA) **Portal Program Kerja CEDC UNPRI**. Buka
 https://ilmanakbareffendi.github.io/portal-cedc/ lalu pilih **Pasang**.
 
 - Chrome/Edge (Windows, Mac, Android): banner "Pasang Portal CEDC" muncul di kanan bawah, atau ikon pasang di bilah alamat.

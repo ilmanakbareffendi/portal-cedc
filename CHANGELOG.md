@@ -2,6 +2,17 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.0.0] - 2026-12-13
+### Changed
+- Aplikasi mandiri tanpa iframe: UI portal dilayani langsung dari GitHub Pages dan mengambil data lewat API JSON Apps Script (fetch POST text/plain, identitas dari kunci sesi Masuk dengan Google). Mengatasi macet saat dipasang di Chrome, muat awal lambat, dan cookie pihak ketiga.
+- Data terakhir disimpan di perangkat (per akun, maks 14 hari): aplikasi tampil seketika, lalu diperbarui sekali dari server; simpan ditahan sampai data segar tiba.
+- Satu panggilan "awal" (sesi + catatan + laporan) menggantikan tiga panggilan.
+- CSP: `connect-src` ke script.google.com dan `style-src-attr 'unsafe-inline'` (atribut style dinamis UI portal); tanpa skrip atau gaya sebaris.
+### Added
+- `utils/api.js`, `utils/cache.js`, `components/api.js` (tiruan google.script.run), `components/mulai.js`; tes api dan cache.
+### Removed
+- `components/bingkai.js` (iframe), `assets/css/base.css`.
+
 ## [1.3.1] - 2026-12-08
 ### Fixed
 - Aplikasi bisa macet di layar pembuka di Chrome: service worker kini mengambil kerangka langsung dari server (`cache: reload` saat pasang, `no-cache` saat memperbarui), sehingga berkas lama dan baru tidak tercampur. VERSI v1.3.1.

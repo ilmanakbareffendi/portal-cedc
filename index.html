@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-src https://script.google.com https://*.googleusercontent.com https://accounts.google.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://script.google.com https://*.googleusercontent.com; manifest-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Portal Program Kerja CEDC UNPRI</title>
 <meta name="description" content="Agenda bersama dan laporan bulanan enam unit CEDC UNPRI dalam satu aplikasi.">
@@ -29,16 +29,87 @@
 <link rel="preconnect" href="https://script.google.com">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,400..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/base.css">
+<link rel="stylesheet" href="assets/app/app.css">
 <link rel="stylesheet" href="assets/css/components.css">
 <link rel="stylesheet" href="assets/css/pembuka.css">
 <script src="assets/js/penyelamat.js" defer></script>
 <script type="module" src="assets/js/main.js"></script>
 </head>
 <body>
-<main class="bingkai" data-bingkai>
-  <iframe data-portal title="Portal Program Kerja CEDC UNPRI" allow="clipboard-write" referrerpolicy="strict-origin-when-cross-origin"></iframe>
-</main>
+<header class="bar">
+  <button class="icon-btn menu-btn" type="button" id="menuBtn" aria-label="Menu"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <button class="brand" type="button" data-go="beranda" aria-label="Ke Hari ini">
+    <span class="lg"><img src="assets/img/logo-unpri.png" alt="" width="42" height="36"></span>
+    <span class="bt"><b>Portal <em>CEDC</em></b><span>Program kerja</span></span>
+  </button>
+  <div class="search" id="searchBox">
+    <svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+    <input id="q" type="search" placeholder="Cari kegiatan atau program" aria-label="Cari kegiatan atau program" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="qres">
+    <div class="qres" id="qres" role="listbox" hidden></div>
+  </div>
+  <div class="right">
+    <button class="icon-btn search-btn" type="button" id="searchBtn" aria-label="Cari"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
+    <button class="icon-btn" type="button" id="helpBtn" aria-label="Bantuan"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.3"/><path d="M12 17h.01"/></svg></button>
+    <select id="unit" hidden aria-label="Unit"><option value="CARU">CARU</option><option value="IRU">IRU</option><option value="IIU">IIU</option><option value="LAU">LAU</option><option value="TEU">TEU</option><option value="QAU">QAU</option><option value="ANALIS">CEDC · semua unit (baca saja)</option></select>
+    <button class="upill" type="button" id="upill" aria-haspopup="true" aria-expanded="false" aria-controls="umenu"><span class="dot" id="unitDot"></span><span class="gi" id="unitIc" hidden></span><b id="unitLbl">CARU</b><svg class="i s" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg><i class="hdv"></i><span class="ava" id="ava" title="">C</span></button>
+    <div class="umenu" id="umenu" role="dialog" aria-label="Akun dan unit" hidden></div>
+  </div>
+</header>
+<div class="shell">
+  <aside class="drawer" id="drawer">
+    <button class="fab" type="button" data-go="buat" id="fab"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Buat kegiatan</button>
+    <ul class="nav">
+      <li><button type="button" data-go="beranda"><svg class="i" viewBox="0 0 24 24"><path d="M4 10.5L12 4l8 6.5V20h-5v-6H9v6H4z"/></svg>Beranda<span class="cnt" id="navTodo" hidden></span></button></li>
+      <li><button type="button" data-go="kegiatan"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>Kegiatan</button></li>
+      <li><button type="button" data-go="laporan"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/></svg>Laporan bulanan</button></li>
+    </ul>
+    <div class="mcal" id="mcal"></div>
+    <div class="sub">Unit CEDC</div>
+    <ul class="units" id="units"></ul>
+    <button class="btn text help-link" type="button" data-act="help">Bantuan singkat</button>
+    <button class="btn text" type="button" data-act="ke-hp" id="keHp" hidden>Kembali ke tampilan HP</button>
+    <p class="foot" id="foot">Data tersimpan di Google Sheets CEDC. Agenda terbit masuk Master Agenda CEDC UNPRI.</p>
+  </aside>
+  <main class="sheet" id="main" tabindex="-1"></main>
+  <aside class="panel" id="panel" aria-label="Detail kegiatan" hidden></aside>
+</div>
+<nav class="botnav" aria-label="Halaman">
+  <button type="button" data-go="beranda"><span class="pill"><svg class="i" viewBox="0 0 24 24"><path d="M4 10.5L12 4l8 6.5V20h-5v-6H9v6H4z"/></svg></span>Beranda</button>
+  <button type="button" data-go="kegiatan"><span class="pill"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M8 3v4M16 3v4M4 10h16"/></svg></span>Kegiatan</button>
+  <button type="button" data-go="laporan"><span class="pill"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/></svg></span>Laporan</button>
+</nav>
+<button class="mfab" type="button" data-go="buat" id="mfab" aria-label="Buat kegiatan"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+<div class="scrim" id="scrim" hidden></div>
+<div class="hp" id="hp" hidden>
+  <main class="hp-main" id="hpMain" tabindex="-1"></main>
+  <button class="hp-fab" type="button" id="hpFab" aria-label="Buat kegiatan" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <nav class="hp-nav" aria-label="Halaman">
+    <button class="hkb" type="button" id="hpNew" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Kegiatan baru</span></button>
+    <button type="button" data-hgo="hari"><span><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg></span><em>Hari ini</em><b class="hnb" id="hpNb" hidden></b></button>
+    <button type="button" data-hgo="agenda"><span><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M8 3v4M16 3v4M4 10h16"/></svg></span><em>Agenda</em></button>
+    <button type="button" data-hgo="laporan"><span><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/></svg></span><em>Laporan</em></button>
+    <div class="hdx" id="hpDx"></div>
+  </nav>
+  <div class="hp-scrim" id="hpScrim" hidden></div>
+  <section class="hp-sheet" id="hpSheet" role="dialog" aria-modal="true" aria-label="Lembar" hidden></section>
+  <section class="hp-full" id="hpFull" role="dialog" aria-modal="true" aria-label="Halaman" hidden></section>
+</div>
+<dialog id="dlg" aria-labelledby="dlgT"></dialog>
+<div class="snack" id="snack" role="status" aria-live="polite"><span id="snackT"></span><button type="button" id="snackU" hidden>Urungkan</button></div>
+<svg class="sprite" width="0" height="0" aria-hidden="true"><defs>
+  <g id="tearoff">
+    <path d="M10 18h76a6 6 0 0 1 6 6v62l-6 4-6-4-6 4-6-4-6 4-6-4-6 4-6-4-6 4-6-4-6 4-6-4-6 4-6-4V24a6 6 0 0 1 6-6z" fill="#fff" stroke="#DCD7E6"/>
+    <path d="M92 70v16l-6 4-6-4-6 4-6-4-6 4-6-4-6 4-6-4-6 4-6-4-6 4-6-4-6 4-6-4V70z" fill="#F7F5FB"/>
+    <path d="M10 18h76a6 6 0 0 1 6 6v14H4V24a6 6 0 0 1 6-6z" fill="#8A2F7C"/>
+    <rect x="24" y="10" width="6" height="16" rx="3" fill="#3D107A"/><rect x="66" y="10" width="6" height="16" rx="3" fill="#3D107A"/>
+    <path d="M72 46l8-3 8 3-8 3z" fill="#3D107A"/><path d="M75 48v4c0 1.5 10 1.5 10 0v-4" fill="#6A2BC2"/><path d="M88 46v6" stroke="#E59CD6" stroke-width="1.5"/>
+  </g>
+  <g id="done">
+    <rect x="6" y="14" width="64" height="50" rx="10" fill="#EADFFB"/>
+    <rect x="14" y="24" width="30" height="5" rx="2.5" fill="#fff"/><rect x="14" y="34" width="40" height="5" rx="2.5" fill="#fff"/><rect x="14" y="44" width="22" height="5" rx="2.5" fill="#fff"/>
+    <circle cx="64" cy="48" r="16" fill="#3D107A"/><path d="M57 48l5 5 9-10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</defs></svg>
 
 <svg class="simbol" aria-hidden="true"><symbol id="bintang" viewBox="-1 -1 2 2"><path d="M0 -1Q0 0 1 0Q0 0 0 1Q0 0 -1 0Q0 0 0 -1Z"/></symbol></svg>
 <section class="pembuka" data-pembuka aria-live="polite" aria-busy="true">
@@ -46,8 +117,8 @@
   <div class="kilau" data-kilau>
     <div class="kilau-halo">
       <img class="pembuka-ikon" src="assets/img/icon-192.png" alt="" width="132" height="132">
-      <svg class="bt bt1"><use href="#bintang"/></svg><svg class="bt bt2"><use href="#bintang"/></svg>
-      <svg class="bt bt3"><use href="#bintang"/></svg><svg class="bt bt4"><use href="#bintang"/></svg>
+      <svg class="bnt bnt1"><use href="#bintang"/></svg><svg class="bnt bnt2"><use href="#bintang"/></svg>
+      <svg class="bnt bnt3"><use href="#bintang"/></svg><svg class="bnt bnt4"><use href="#bintang"/></svg>
     </div>
     <h1 class="pembuka-judul">Portal CEDC</h1>
     <p class="pembuka-sub">Program kerja CEDC UNPRI</p>
@@ -59,7 +130,7 @@
     <div class="kr-atas"><img src="assets/img/icon-192.png" alt="" width="40" height="40"><i class="kr kr-nama"></i><span class="kr-pill"></span></div>
     <div class="kr-badan">
       <i class="kr kr-h1"></i><i class="kr w40"></i>
-      <div class="kr-kartu"><svg class="bt bt5"><use href="#bintang"/></svg><svg class="bt bt6"><use href="#bintang"/></svg><i class="kr w50"></i><i class="kr w80"></i><i class="kr w70"></i></div>
+      <div class="kr-kartu"><svg class="bnt bnt5"><use href="#bintang"/></svg><svg class="bnt bnt6"><use href="#bintang"/></svg><i class="kr w50"></i><i class="kr w80"></i><i class="kr w70"></i></div>
       <p class="kr-sec">Agenda</p>
       <div class="kr-baris"><span class="kr-jam"><i class="kr w100"></i><i class="kr w70"></i></span><b></b><span class="kr-isi"><i class="kr w90"></i><i class="kr w50"></i></span></div>
       <div class="kr-baris"><span class="kr-jam"><i class="kr w100"></i><i class="kr w70"></i></span><b></b><span class="kr-isi"><i class="kr w90"></i><i class="kr w50"></i></span></div>
@@ -69,11 +140,18 @@
     <div class="kr-toast" data-toast><img src="assets/img/icon-192.png" alt="" width="22" height="22"><span data-status-b>Memuat agenda hari ini…</span><span class="kr-titik"><i></i><i></i><i></i></span></div>
     <div class="kr-nav"><i class="on"></i><i></i><i></i></div>
   </div>
-  <div class="kartu" data-cadangan hidden>
-    <h2 data-cadangan-judul>Portal belum tampil di sini</h2>
-    <p data-cadangan-isi>Biasanya karena Anda belum masuk ke akun Google UNPRI, atau browser memblokir login di dalam aplikasi. Buka portal di jendela penuh, lalu masuk dengan akun @unprimdn.ac.id.</p>
+  <div class="kartu" data-masuk hidden>
+    <h2>Masuk ke Portal CEDC</h2>
+    <p data-masuk-pesan>Masuk dengan akun Google UNPRI (@unprimdn.ac.id). Sesi tersimpan 30 hari di perangkat ini.</p>
     <div class="aksi">
-      <a class="tombol isi" data-buka-penuh href="#" rel="noopener">Buka portal</a>
+      <button class="tombol isi" type="button" data-masuk-tombol>Masuk dengan Google</button>
+    </div>
+  </div>
+  <div class="kartu" data-cadangan hidden>
+    <h2 data-cadangan-judul>Portal belum bisa dibuka</h2>
+    <p data-cadangan-isi><span data-cadangan-detail>Server tidak menjawab.</span> Coba lagi, atau buka portal versi lama di jendela penuh.</p>
+    <div class="aksi">
+      <a class="tombol isi" data-buka-penuh href="#" rel="noopener">Portal versi lama</a>
       <button class="tombol" type="button" data-coba-lagi>Coba lagi</button>
     </div>
   </div>
