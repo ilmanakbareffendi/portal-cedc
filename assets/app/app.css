@@ -889,4 +889,33 @@ body.wide .snack{left:auto;right:24px;bottom:24px;max-width:420px}
 .wide .hpg.wt .hsec{margin-top:28px}
 .wide .hp-full.under{grid-column:2;position:relative}
 
+/* Tanya CEDC: lembar tanya jawab (HP lembar bawah, web panel kanan) dan tombol bilah atas web. (c) CEDC UNPRI. */
+.htny{color:var(--p)}
+.htnh{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.htnh>span:nth-child(2){flex:1;min-width:0}.htnh b{display:block;font-size:16.5px;font-weight:600}.htnh small{display:block;color:var(--onv);font-size:13px}
+.htnh .ic{width:44px;height:44px;border-radius:14px;background:var(--pc);color:var(--p);display:grid;place-items:center;flex:none}
+.htnl{display:flex;flex-direction:column;gap:10px;padding-bottom:6px}
+.htnb{display:flex;margin:0}.htnb>span{max-width:88%;padding:10px 14px;border-radius:18px;font-size:14.5px;line-height:1.5;overflow-wrap:anywhere}
+.htnb.me{justify-content:flex-end}.htnb.me>span{background:var(--p);color:#fff;border-bottom-right-radius:6px}
+.htnb.bot>span{background:var(--low);color:var(--on);border-bottom-left-radius:6px}
+.htnb.bot p{margin:0 0 6px}.htnb.bot p:last-child{margin:0}.htnb.bot ul{margin:4px 0 6px;padding-left:20px}.htnb.bot li{margin:2px 0}
+.htnb.err>span{background:#FCEBEC;color:#8C1D18}
+.htnb.cad>span{border:1px dashed var(--olv)}
+.htnc{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.htnc .hchip,.hchip[data-hact=tanya-cari]{white-space:normal;text-align:left;color:var(--p);border-color:var(--pc)}
+.hchip[data-hact=tanya-cari]{margin-top:12px}.hchip[data-hact=tanya-cari] svg.i{width:18px;height:18px}
+.htnd{display:inline-flex;gap:4px;align-items:center;height:20px}
+.htnd i{width:7px;height:7px;border-radius:50%;background:var(--onv);animation:htnd 1s infinite ease-in-out}
+.htnd i:nth-child(2){animation-delay:.15s}.htnd i:nth-child(3){animation-delay:.3s}
+@keyframes htnd{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.htnd i{animation:none;opacity:.6}}
+.htnf{display:flex;gap:8px;align-items:center}
+.htnf .hq{min-width:0}
+.htns{background:var(--p);color:#fff}.htns:disabled{opacity:.45}.htns svg.i{width:20px;height:20px}
+.htnp{margin:8px 2px 0;font-size:12px;color:var(--onv);line-height:1.4}
+.tanya-btn{display:flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--pc);background:#fff;color:var(--p);font-weight:600;font-size:14px;flex:none;cursor:pointer}
+.tanya-btn svg.i{width:20px;height:20px}
+.tanya-btn:hover{background:var(--pc)}
+.tanya-btn[hidden]{display:none}
+
 .sprite{position:absolute}

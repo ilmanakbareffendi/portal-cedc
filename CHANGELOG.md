@@ -2,6 +2,11 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.2.0] - 2026-12-14
+### Added
+- Tanya CEDC: bot bantuan yang menjawab cara pakai aplikasi dan pertanyaan tentang kegiatan, program, dan laporan (Gemini 3.5 Flash Lite lewat server, cadangan 3.1 Flash Lite, lalu potongan panduan tanpa AI). HP: ikon bintang di bilah atas, lembar dari bawah. Web: tombol "Tanya CEDC" di bilah atas menggantikan ikon Bantuan, panel kanan. Hasil kotak cari kosong menawarkan "Tanyakan ke Tanya CEDC".
+- Jawaban bot di-escape lalu hanya tebal dan butir yang diformat; percakapan hanya di memori halaman. Kunci Gemini hanya di server.
+
 ## [2.1.0] - 2026-12-13
 ### Added
 - Jadwal bulan aktif per program: Setiap bulan, Bulan tertentu, atau Sesuai kegiatan (bawaan). Program hanya tampil di Laporan, Perlu tindakan, dan hitungan "n dari m" pada bulan aktifnya: jadwal cocok, ada kegiatan terhubung, diaktifkan manual, laporan sudah tersimpan, atau bulan program dibuat. Tenggat tetap tanggal 5 bulan berikutnya.
