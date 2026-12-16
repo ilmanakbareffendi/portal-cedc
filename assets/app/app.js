@@ -1541,7 +1541,7 @@ async function hpAct(x,t,top){
   const id=top?.id,a=id?act(id):null;
   const f={
     cari:()=>hpOpen("cari",{q:""}),akun:()=>hpOpen("akun"),
-    tanya:()=>hpOpen("tanya"),"tanya-contoh":()=>hpTanyaKirim(t.dataset.q),"tanya-cari":()=>{hpOpen("tanya");hpTanyaKirim(t.dataset.q);},
+    tanya:()=>hpOpen("tanya"),"tanya-contoh":()=>hpTanyaKirim(t.dataset.q),suara:()=>hpSuaraMulai(),"suara-stop":()=>hpSuaraStop(""),"tanya-cari":()=>{hpOpen("tanya");hpTanyaKirim(t.dataset.q);},
     export:()=>exportBI(),
     scan:async()=>{const r=await CEDCPilot.bridge(google,"portalImporSekarang");snack(r.message);if(r.baru)await loadRecords();},
     pilih:()=>{hpBuatSync($("#hpForm"));hpOpen("pilih");},
@@ -1884,8 +1884,10 @@ function hpTanya(){
   b+=tny.m.map(x=>x.r==="u"?'<div class="htnb me"><span>'+esc(x.t)+'</span></div>':'<div class="htnb bot'+(x.e?" err":"")+(x.c?" cad":"")+'"><span>'+tnyFormat(x.t)+'</span></div>').join("");
   if(tny.sibuk)b+='<div class="htnb bot"><span class="htnd" aria-label="Menyiapkan jawaban"><i></i><i></i><i></i></span></div>';
   b+='</div>';
-  const foot='<form class="htnf" id="hpTanyaF" autocomplete="off"><input id="hpTq" name="tq" class="hq" type="text" maxlength="500" placeholder="Tulis pertanyaan" aria-label="Pertanyaan untuk Tanya CEDC"'+(tny.sibuk?" disabled":"")+'><button type="submit" class="hib htns" aria-label="Kirim"'+(tny.sibuk?" disabled":"")+'>'+J.kirim+'</button></form>'+
-    '<p class="htnp">Jangan ketik data pribadi. Percakapan dapat dipakai Google untuk meningkatkan layanannya.'+(tny.sisa!==null?' Sisa hari ini: '+tny.sisa+' pertanyaan.':'')+'</p>';
+  const mic=typeof tnySuaraBisa==="function"&&tnySuaraBisa()?'<button type="button" class="hib htnm" data-hact="suara" aria-label="Tanya dengan suara"'+(tny.sibuk?" disabled":"")+'>'+J.mic+'</button>':'';
+  const bar=sua?'<div class="htnv" role="status"><span class="htnw'+(sua.st==="bicara"?" on":"")+'" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="tx">'+esc(TNY_STATUS[sua.st]||"")+'</span><button type="button" class="htnx" data-hact="suara-stop">Selesai</button></div>':'';
+  const foot=bar||'<form class="htnf" id="hpTanyaF" autocomplete="off">'+mic+'<input id="hpTq" name="tq" class="hq" type="text" maxlength="500" placeholder="Tulis pertanyaan" aria-label="Pertanyaan untuk Tanya CEDC"'+(tny.sibuk?" disabled":"")+'><button type="submit" class="hib htns" aria-label="Kirim"'+(tny.sibuk?" disabled":"")+'>'+J.kirim+'</button></form>'+
+    '<p class="htnp">Jangan ketik data pribadi. Percakapan dapat dipakai Google untuk meningkatkan layanannya.'+(tny.sisa!==null?' Sisa hari ini: '+tny.sisa+' pertanyaan.':'')+(typeof tny.sisaSuara==="number"?' Sesi suara tersisa: '+tny.sisaSuara+'.':'')+'</p>';
   return {body:b,foot,after:()=>{
     const box=$(".hs-b",hpSheet);if(box&&hpTop()?.o==="tanya")box.scrollTop=box.scrollHeight;
     const f=$("#hpTanyaF");if(f&&!f.dataset.on){f.dataset.on="1";f.addEventListener("submit",e=>{e.preventDefault();hpTanyaKirim($("#hpTq")?.value);});}
@@ -1897,14 +1899,94 @@ async function hpTanyaKirim(q){
   q=String(q||"").trim();if(!q||tny.sibuk)return;
   const riwayat=tny.m.filter(x=>!x.e).slice(-8).map(x=>({r:x.r,t:x.t}));
   const i=$("#hpTq");if(i)i.value="";
-  tny.m.push({r:"u",t:q});tny.sibuk=true;hpTanyaGambar();
+  if(sua)return;tny.m.push({r:"u",t:q});tny.sibuk=true;hpTanyaGambar();
   try{const r=await CEDCPilot.bridge(google,"botTanya",{q,riwayat});tny.m.push({r:"b",t:String(r?.jawab||"Tidak ada jawaban."),c:!!r?.cadangan});if(typeof r?.sisa==="number")tny.sisa=r.sisa;}
   catch(e){tny.m.push({r:"b",t:String(e?.message||e||"Tanya CEDC gagal tersambung.").slice(0,300),e:true});}
   finally{tny.sibuk=false;hpTanyaGambar();}
 }
 // Web: tombol "Tanya CEDC" di bilah atas menggantikan ikon Bantuan (Bantuan singkat tetap ada di laci dan lembar akun).
-function hpTanyaBar(){const a=hpTanyaAda(),t=$("#tanyaBtn"),h=$("#helpBtn");if(t)t.hidden=!a;if(h)h.hidden=a;}
+function hpTanyaBar(){if(typeof sua!=="undefined"&&sua&&hpTop()?.o!=="tanya")hpSuaraStop("");const a=hpTanyaAda(),t=$("#tanyaBtn"),h=$("#helpBtn");if(t)t.hidden=!a;if(h)h.hidden=a;}
 $("#tanyaBtn")?.addEventListener("click",()=>{if(!hpMode)return;hpNest=false;hpOpen("tanya");});
+
+// ===== hp/12b_suara.js
+// Tanya CEDC suara (Gemini 4 Live). (c) CEDC UNPRI. Tahap 3 rancangan 14 Des 2026, dibangun 16 Des.
+// Alur: ketukan tombol mikrofon -> izin mikrofon + AudioContext (harus di dalam ketukan, syarat iOS) -> server memberi
+// token sekali pakai + setup (botSuara) -> WebSocket langsung ke Google -> suara 16 kHz naik, suara bot 24 kHz turun,
+// transkrip dua arah tampil di panel. Sesi berhenti sendiri setelah batas menit dari server, saat panel ditutup, atau Selesai.
+const TNY_WS="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
+const TNY_WORKLET="assets/app/suara-worklet.js";
+let sua=null;
+J.mic=sv('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>');
+const tnySuaraBisa=()=>!!(navigator.mediaDevices?.getUserMedia&&window.AudioWorkletNode&&window.WebSocket);
+// PCM: Float32 [-1,1] <-> Int16 little-endian base64
+function tnyKeB64(f){const b=new ArrayBuffer(f.length*2),v=new DataView(b);for(let i=0;i<f.length;i++){const s=Math.max(-1,Math.min(1,f[i]));v.setInt16(i*2,s<0?s*0x8000:s*0x7fff,true);}let t="";const u=new Uint8Array(b);for(let i=0;i<u.length;i+=0x8000)t+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(t);}
+function tnyDariB64(s){const t=atob(s),n=t.length>>1,f=new Float32Array(n);for(let i=0;i<n;i++){let x=t.charCodeAt(2*i)|(t.charCodeAt(2*i+1)<<8);if(x>=0x8000)x-=0x10000;f[i]=x/0x8000;}return f;}
+let tnyRT=0;const tnyGambarNanti=()=>{if(tnyRT)return;tnyRT=setTimeout(()=>{tnyRT=0;hpTanyaGambar();},150);};
+// Transkrip: potongan teks digabung ke pesan suara terakhir dari pihak yang sama selama gilirannya belum selesai.
+function tnyTulis(r,teks){
+  if(!teks)return;const last=tny.m[tny.m.length-1];
+  if(last&&last.r===r&&last.v&&!last.done)last.t+=teks;else tny.m.push({r,t:teks.replace(/^\s+/,""),v:1});
+  tnyGambarNanti();
+}
+function tnySelesaiGiliran(){tny.m.forEach(x=>{if(x.v)x.done=true;});tnyGambarNanti();}
+async function hpSuaraMulai(){
+  if(sua||tny.sibuk)return;
+  if(!tnySuaraBisa()){tny.m.push({r:"b",t:"Perangkat atau browser ini belum mendukung tanya suara. Pakai tanya ketik.",e:true});hpTanyaGambar();return;}
+  sua={st:"sambung"};hpTanyaGambar();
+  try{
+    // 1) di dalam ketukan: mikrofon + audio
+    sua.cin=new AudioContext({sampleRate:16000});sua.cout=new AudioContext({sampleRate:24000});
+    sua.stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    if(!sua)return;
+    await Promise.all([sua.cin.audioWorklet.addModule(TNY_WORKLET),sua.cout.audioWorklet.addModule(TNY_WORKLET)]);
+    sua.putar=new AudioWorkletNode(sua.cout,"tny-putar");sua.putar.connect(sua.cout.destination);
+    // 2) token sekali pakai dari server
+    const r=await CEDCPilot.bridge(google,"botSuara",{});
+    if(!sua)return;
+    sua.sisa=r.sisa;sua.akhir=Date.now()+r.menit*60000;
+    // 3) sambungan langsung ke Google
+    const ws=new WebSocket(TNY_WS+"?access_token="+encodeURIComponent(r.token));sua.ws=ws;
+    ws.onopen=()=>ws.send(JSON.stringify({setup:r.setup}));
+    ws.onmessage=async e=>{let d;try{d=JSON.parse(typeof e.data==="string"?e.data:await (e.data.text?e.data.text():new Response(e.data).text()));}catch{return;}tnyPesan(d);};
+    ws.onerror=()=>hpSuaraStop("Sambungan suara terputus. Coba lagi atau pakai tanya ketik.");
+    ws.onclose=e=>{if(sua)hpSuaraStop(e.code===1000||e.code===1005?"":"Sesi suara ditutup Google ("+e.code+(e.reason?": "+String(e.reason).slice(0,120):"")+").");};
+    sua.batas=setTimeout(()=>hpSuaraStop("Sesi suara selesai ("+r.menit+" menit)."),r.menit*60000);
+  }catch(err){
+    const m=String(err?.message||err||"");
+    hpSuaraStop(/NotAllowed|Permission|denied/i.test(err?.name+" "+m)?"Izin mikrofon ditolak. Izinkan mikrofon untuk aplikasi ini di pengaturan browser, lalu coba lagi.":m.slice(0,300)||"Tanya suara gagal dimulai.");
+  }
+}
+function tnyPesan(d){
+  if(!sua)return;
+  if(d.setupComplete){
+    sua.st="dengar";
+    const src=sua.cin.createMediaStreamSource(sua.stream),rek=new AudioWorkletNode(sua.cin,"tny-rekam");sua.rek=rek;
+    rek.port.onmessage=e=>{if(sua?.ws?.readyState===1)sua.ws.send(JSON.stringify({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:tnyKeB64(e.data)}}}));};
+    src.connect(rek);sua.src=src;hpTanyaGambar();return;
+  }
+  if(d.goAway){hpSuaraStop("Sesi suara diakhiri Google. Ketuk mikrofon untuk mulai lagi.");return;}
+  const c=d.serverContent;if(!c)return;
+  if(c.inputTranscription?.text)tnyTulis("u",c.inputTranscription.text);
+  if(c.outputTranscription?.text){tnyTulis("b",c.outputTranscription.text);sua.st="bicara";}
+  (c.modelTurn?.parts||[]).forEach(p=>{if(p.inlineData?.data){sua.putar.port.postMessage(tnyDariB64(p.inlineData.data));sua.st="bicara";}});
+  if(c.interrupted){sua.putar.port.postMessage("stop");sua.st="dengar";tnySelesaiGiliran();}
+  if(c.turnComplete){sua.st="dengar";tnySelesaiGiliran();}
+}
+function hpSuaraStop(pesan){
+  const s=sua;sua=null;if(!s)return;
+  clearTimeout(s.batas);
+  try{s.src?.disconnect();s.rek?.disconnect();}catch{}
+  try{s.stream?.getTracks().forEach(t=>t.stop());}catch{}
+  try{if(s.ws&&s.ws.readyState<2)s.ws.close(1000);}catch{}
+  try{s.cin?.close();s.cout?.close();}catch{}
+  tnySelesaiGiliran();
+  if(typeof s.sisa==="number")tny.sisaSuara=s.sisa;
+  if(pesan)tny.m.push({r:"b",t:pesan,e:/gagal|ditolak|terputus|belum|habis|ditutup/i.test(pesan)});
+  hpTanyaGambar();
+}
+// Panel ditutup atau halaman disembunyikan: hentikan mikrofon.
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&sua)hpSuaraStop("");});
+const TNY_STATUS={sambung:"Menyambung…",dengar:"Mendengarkan. Silakan bicara.",bicara:"Tanya CEDC menjawab…"};
 
 // ===== 12_mulai.js
 // Mulai: pendengar umum (laci, pencarian HP, filter unit, formulir) dan pemuatan sesi.
