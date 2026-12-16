@@ -1015,7 +1015,7 @@ function hpRender(){
   else hpMain.innerHTML=({hari:hpHari,agenda:hpAgenda,laporan:hpW()?hpLaporanW:hpLaporan,tindakan:hpTindakan})[hs.s]();
   hpMain.scrollTop=keep;if(hs.s==="agenda"&&!keep)hpGridScroll();
   $("#hpFab").hidden=!owned()||!["hari","agenda"].includes(hs.s)||denied!=="";
-  hpDrawer();
+  hpDrawer();hpTanyaBar();
   hpOverlay();hpTindAuto();hpScreenIn();
 }
 const hpLogo=()=>'<img class="hlogo" src="'+$(".brand img").src+'" alt="UNPRI" width="34" height="29">';
@@ -1034,7 +1034,7 @@ function hpOverlay(){
   if(under&&hpFull.dataset.k!==under.o+(under.id||""))hpPaint(hpFull,under,true);else if(!full){hpFull.innerHTML="";delete hpFull.dataset.k;}
   if(!hpPaint(full?hpFull:hpSheet,top,full)){hs={...hs,st:hs.st.slice(0,-1)};hpReplace();hpOverlay();}
 }
-const HPF={buat:()=>hpBuat,pilih:()=>hpPilih,detail:()=>hpDetail,lapor:()=>hpLapor,akun:()=>hpAkun,program:()=>hpProgram,lengkapi:()=>hpLengkapi,cari:()=>hpCari};
+const HPF={buat:()=>hpBuat,pilih:()=>hpPilih,detail:()=>hpDetail,lapor:()=>hpLapor,akun:()=>hpAkun,program:()=>hpProgram,lengkapi:()=>hpLengkapi,cari:()=>hpCari,tanya:()=>hpTanya};
 function hpPaint(box,it,full){
   const f=HPF[it.o]?.();if(!f)return false;
   const same=box.dataset.k===it.o+(it.id||""),bs=box.scrollTop,hb=$(".hs-b",box)?.scrollTop||0;
@@ -1089,7 +1089,7 @@ function hpTodoCard(t){
   return '<button type="button" class="hact" data-hgo="tindakan"><span class="n">'+t.n+'</span><span class="bd"><b>Perlu tindakan</b><small>'+bits+'</small></span>'+J.chr+'</button>';
 }
 function hpHead(){
-  return '<div class="htop">'+hpLogo()+'<span class="sp"></span><button type="button" class="hib" data-hact="cari" aria-label="Cari">'+J.cari+'</button>'+hpPill()+'</div>';
+  return '<div class="htop">'+hpLogo()+'<span class="sp"></span>'+hpTanyaBtn()+'<button type="button" class="hib" data-hact="cari" aria-label="Cari">'+J.cari+'</button>'+hpPill()+'</div>';
 }
 function hpHari(){
   const td=today(),tm=add(td,1),who=unit==="ANALIS"?"CEDC · semua unit":unit;
@@ -1157,7 +1157,7 @@ function hpAgenda(){
     w+=v==="bulan"?hpMonth(d):v==="jadwal"?hpJadwal(d):hpGrid(v==="hari"?[d]:hpWeekDays(d));
     return w+'</section>';
   }
-  let h='<section class="hpg flush"><div class="ah"><button type="button" class="ahm'+(hpMP?" open":"")+'" data-hmp aria-expanded="'+!!hpMP+'" aria-label="Pilih bulan, sekarang '+fMonth(ym)+'">'+fMonth(ym)+J.chd+'</button><span class="sp"></span><button type="button" class="hib" data-hact="cari" aria-label="Cari">'+J.cari+'</button><button type="button" class="htd" data-hday="'+today()+'" aria-label="Ke hari ini">'+dnum(today())+'</button></div>';
+  let h='<section class="hpg flush"><div class="ah"><button type="button" class="ahm'+(hpMP?" open":"")+'" data-hmp aria-expanded="'+!!hpMP+'" aria-label="Pilih bulan, sekarang '+fMonth(ym)+'">'+fMonth(ym)+J.chd+'</button><span class="sp"></span>'+hpTanyaBtn()+'<button type="button" class="hib" data-hact="cari" aria-label="Cari">'+J.cari+'</button><button type="button" class="htd" data-hday="'+today()+'" aria-label="Ke hari ini">'+dnum(today())+'</button></div>';
   if(hpMP)h+=hpMonthPick(ym);
   h+='<div class="hseg" role="group" aria-label="Tampilan">'+HPV.map(x=>'<button type="button" data-hview="'+x+'" aria-pressed="'+(x===v)+'">'+x[0].toUpperCase()+x.slice(1)+'</button>').join("")+'</div>';
   if(!recordsLoaded)return h+skel(5)+'</section>';
@@ -1310,7 +1310,7 @@ function hpRing(n,t){
 }
 function hpLaporan(){
   const mo=hs.m,cur=today().slice(0,7),ps=progsDue(mo),all=unit==="ANALIS";
-  let h='<section class="hpg"><div class="htop"><span class="sp"></span><button type="button" class="hib" data-hact="cari" aria-label="Cari">'+J.cari+'</button>'+hpPill()+'</div><h1 class="h1">Laporan</h1><p class="hsub">Program bulanan '+(all?"CEDC, semua unit":"unit "+esc(unit))+'</p>';
+  let h='<section class="hpg"><div class="htop"><span class="sp"></span>'+hpTanyaBtn()+'<button type="button" class="hib" data-hact="cari" aria-label="Cari">'+J.cari+'</button>'+hpPill()+'</div><h1 class="h1">Laporan</h1><p class="hsub">Program bulanan '+(all?"CEDC, semua unit":"unit "+esc(unit))+'</p>';
   const months=Array.from({length:7},(_,i)=>addMonth(cur,i-5));if(!months.includes(mo))months.unshift(mo);
   h+='<div class="hmon" id="hpMon">'+months.map(x=>'<button type="button" data-hmonth="'+x+'" aria-pressed="'+(x===mo)+'">'+(x===mo?fMonth(x):B3[+x.slice(5,7)-1]+(x.slice(0,4)!==cur.slice(0,4)?" "+x.slice(2,4):""))+'</button>').join("")+'</div>';
   if(!recordsLoaded||(live&&!cloudReady&&cloudMsg.startsWith("Memuat")))return h+skel(5)+'</section>';
@@ -1522,7 +1522,7 @@ function hpCari(top){
 function hpCariHasil(q){
   if(q.length<2)return '<p class="hhint">Ketik paling sedikit 2 huruf: judul kegiatan, lokasi, unit, atau nama program.</p>';
   const acts=findActs(q),ps=findProgs(q);
-  if(!acts.length&&!ps.length)return '<p class="hhint">Tidak ada kegiatan atau program yang cocok.</p>';
+  if(!acts.length&&!ps.length)return '<p class="hhint">Tidak ada kegiatan atau program yang cocok.</p>'+(hpTanyaAda()?'<button type="button" class="hchip" data-hact="tanya-cari" data-q="'+esc(hpTop()?.q||q)+'">'+J.tanya+'Tanyakan ke Tanya CEDC</button>':'');
   return (acts.length?hpSec("Kegiatan",acts.length)+acts.map(a=>'<button type="button" class="hpr" data-hopen-a="'+esc(a.id)+'">'+hpDot(cv(a.unit))+'<span class="bd"><b>'+mark(a.title,q)+'</b><small>'+esc(fShort(a.day)+", "+hm(a.start)+" · "+a.unit)+(a.location?" · "+mark(a.location,q):"")+(a.kind==="draft"?" · draf":"")+'</small></span></button>').join(""):"")+
     (ps.length?hpSec("Program",ps.length)+ps.map(p=>'<button type="button" class="hpr" data-hprog="'+esc(p.id)+'" data-hmo="'+today().slice(0,7)+'"><span class="ic">'+J.doc+'</span><span class="bd"><b>'+mark(p.name,q)+'</b><small>'+esc(p.unit)+' · laporan bulanan</small></span></button>').join(""):"");
 }
@@ -1541,6 +1541,7 @@ async function hpAct(x,t,top){
   const id=top?.id,a=id?act(id):null;
   const f={
     cari:()=>hpOpen("cari",{q:""}),akun:()=>hpOpen("akun"),
+    tanya:()=>hpOpen("tanya"),"tanya-contoh":()=>hpTanyaKirim(t.dataset.q),"tanya-cari":()=>{hpOpen("tanya");hpTanyaKirim(t.dataset.q);},
     export:()=>exportBI(),
     scan:async()=>{const r=await CEDCPilot.bridge(google,"portalImporSekarang");snack(r.message);if(r.baru)await loadRecords();},
     pilih:()=>{hpBuatSync($("#hpForm"));hpOpen("pilih");},
@@ -1856,6 +1857,54 @@ function hpScreenIn(){
   if(hs.s===hpScr)return;hpScr=hs.s;
   const sec=hpMain.firstElementChild;if(sec)hpAnim(sec,[{opacity:0,transform:"translateY(6px)"},{opacity:1,transform:"none"}],200).then(()=>sec.getAnimations?.().forEach(a=>a.cancel()));
 }
+
+// ===== hp/12_tanya.js
+// Tanya CEDC: lembar tanya jawab (HP: lembar dari bawah; web: panel kanan). (c) CEDC UNPRI. Rancangan 14 Des 2026.
+// Hanya di aplikasi terpasang (API mandiri). Jawaban dari server (botTanya), bot hanya membaca data.
+// Percakapan hanya di memori halaman (hilang saat aplikasi ditutup); tidak disimpan di perangkat atau server.
+const TNY_CONTOH=["Kegiatan semua unit minggu ini?","Program mana yang belum dilaporkan bulan ini?","Bagaimana cara lapor hasil kegiatan?"];
+let tny={m:[],sibuk:false,sisa:null};
+J.tanya=sv('<path d="M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>');
+J.kirim=sv('<path d="M4 12l16-8-6 16-2.5-6.5z"/>');
+const hpTanyaAda=()=>!!(live&&AWAL_APP.app&&!denied);
+const hpTanyaBtn=()=>hpTanyaAda()?'<button type="button" class="hib htny" data-hact="tanya" aria-label="Tanya CEDC">'+J.tanya+'</button>':'';
+// Teks bot: di-escape dulu, lalu **tebal**, butir "- ", dan baris baru. Tidak ada HTML dari model yang dipakai mentah.
+function tnyFormat(t){
+  const baris=esc(String(t||"")).replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>").split(/\n/);
+  let h="",ul=false;
+  baris.forEach(l=>{const m=l.match(/^\s*[-*•]\s+(.*)$/);
+    if(m){if(!ul){h+="<ul>";ul=true;}h+="<li>"+m[1]+"</li>";return;}
+    if(ul){h+="</ul>";ul=false;}h+=l.trim()?"<p>"+l+"</p>":"";});
+  return h+(ul?"</ul>":"");
+}
+function hpTanya(){
+  let b='<div class="htnh"><span class="ic">'+J.tanya+'</span><span><b>Tanya CEDC</b><small>Cara pakai aplikasi, kegiatan, program, dan laporan</small></span><button type="button" class="hib x" data-hclose aria-label="Tutup">'+J.x+'</button></div>';
+  b+='<div class="htnl" aria-live="polite">';
+  if(!tny.m.length)b+='<p class="htnb bot"><span>Halo. Tanyakan apa saja tentang portal CEDC, misalnya:</span></p><div class="htnc">'+TNY_CONTOH.map(q=>'<button type="button" class="hchip" data-hact="tanya-contoh" data-q="'+esc(q)+'">'+esc(q)+'</button>').join("")+'</div>';
+  b+=tny.m.map(x=>x.r==="u"?'<div class="htnb me"><span>'+esc(x.t)+'</span></div>':'<div class="htnb bot'+(x.e?" err":"")+(x.c?" cad":"")+'"><span>'+tnyFormat(x.t)+'</span></div>').join("");
+  if(tny.sibuk)b+='<div class="htnb bot"><span class="htnd" aria-label="Menyiapkan jawaban"><i></i><i></i><i></i></span></div>';
+  b+='</div>';
+  const foot='<form class="htnf" id="hpTanyaF" autocomplete="off"><input id="hpTq" name="tq" class="hq" type="text" maxlength="500" placeholder="Tulis pertanyaan" aria-label="Pertanyaan untuk Tanya CEDC"'+(tny.sibuk?" disabled":"")+'><button type="submit" class="hib htns" aria-label="Kirim"'+(tny.sibuk?" disabled":"")+'>'+J.kirim+'</button></form>'+
+    '<p class="htnp">Jangan ketik data pribadi. Percakapan dapat dipakai Google untuk meningkatkan layanannya.'+(tny.sisa!==null?' Sisa hari ini: '+tny.sisa+' pertanyaan.':'')+'</p>';
+  return {body:b,foot,after:()=>{
+    const box=$(".hs-b",hpSheet);if(box&&hpTop()?.o==="tanya")box.scrollTop=box.scrollHeight;
+    const f=$("#hpTanyaF");if(f&&!f.dataset.on){f.dataset.on="1";f.addEventListener("submit",e=>{e.preventDefault();hpTanyaKirim($("#hpTq")?.value);});}
+    const i=$("#hpTq");if(i&&!tny.sibuk&&hpW())i.focus();
+  }};
+}
+function hpTanyaGambar(){if(hpTop()?.o==="tanya")hpOverlay();}
+async function hpTanyaKirim(q){
+  q=String(q||"").trim();if(!q||tny.sibuk)return;
+  const riwayat=tny.m.filter(x=>!x.e).slice(-8).map(x=>({r:x.r,t:x.t}));
+  const i=$("#hpTq");if(i)i.value="";
+  tny.m.push({r:"u",t:q});tny.sibuk=true;hpTanyaGambar();
+  try{const r=await CEDCPilot.bridge(google,"botTanya",{q,riwayat});tny.m.push({r:"b",t:String(r?.jawab||"Tidak ada jawaban."),c:!!r?.cadangan});if(typeof r?.sisa==="number")tny.sisa=r.sisa;}
+  catch(e){tny.m.push({r:"b",t:String(e?.message||e||"Tanya CEDC gagal tersambung.").slice(0,300),e:true});}
+  finally{tny.sibuk=false;hpTanyaGambar();}
+}
+// Web: tombol "Tanya CEDC" di bilah atas menggantikan ikon Bantuan (Bantuan singkat tetap ada di laci dan lembar akun).
+function hpTanyaBar(){const a=hpTanyaAda(),t=$("#tanyaBtn"),h=$("#helpBtn");if(t)t.hidden=!a;if(h)h.hidden=a;}
+$("#tanyaBtn")?.addEventListener("click",()=>{if(!hpMode)return;hpNest=false;hpOpen("tanya");});
 
 // ===== 12_mulai.js
 // Mulai: pendengar umum (laci, pencarian HP, filter unit, formulir) dan pemuatan sesi.
