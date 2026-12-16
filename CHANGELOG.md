@@ -2,6 +2,11 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.3.0] - 2026-12-16
+### Added
+- Tanya CEDC suara: tombol mikrofon di panel Tanya CEDC. Server memberi token sementara sekali pakai (metode API `botSuara`, Gemini 4 Live); suara dikirim langsung ke Google lewat WebSocket, jawaban diputar dan transkrip dua arah tampil di panel. Sesi maks 5 menit, 3 sesi per akun per hari; berhenti saat panel ditutup atau aplikasi disembunyikan.
+- `assets/app/suara-worklet.js` (AudioWorklet rekam 16 kHz dan putar 24 kHz). CSP `connect-src` + `wss://generativelanguage.googleapis.com`.
+
 ## [2.2.0] - 2026-12-14
 ### Added
 - Tanya CEDC: bot bantuan yang menjawab cara pakai aplikasi dan pertanyaan tentang kegiatan, program, dan laporan (Gemini 3.5 Flash Lite lewat server, cadangan 3.1 Flash Lite, lalu potongan panduan tanpa AI). HP: ikon bintang di bilah atas, lembar dari bawah. Web: tombol "Tanya CEDC" di bilah atas menggantikan ikon Bantuan, panel kanan. Hasil kotak cari kosong menawarkan "Tanyakan ke Tanya CEDC".
