@@ -2,6 +2,10 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.4.4] - 2026-12-17
+### Fixed
+- Formulir kegiatan dari Tanya CEDC memakai tanggal dari bot apa adanya, termasuk tanggal yang sudah lewat (sebelumnya diganti hari ini).
+
 ## [2.4.3] - 2026-12-17
 ### Fixed
 - Tanya suara di HP: suara jawaban bot tidak terdengar. Suara diputar sebagai potongan AudioBuffer berurutan di AudioContext laju bawaan perangkat (bukan AudioContext 24 kHz + worklet); audio diganti baru bila tidak kunjung berjalan. Worklet kini hanya untuk merekam.
