@@ -2,6 +2,10 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.4.0] - 2026-12-17
+### Added
+- Tanya CEDC membantu membuat kegiatan dan program: bot bertanya aktif (tanggal, jam, bentrok, program yang cocok, tempat/Meet, unit tamu; untuk program: saran indikator beserta penjelasannya), lalu membuka formulir **Buat kegiatan** atau **Program baru** yang sudah terisi. Bot tidak menerbitkan atau menyimpan; PIC menekan Terbitkan/Simpan sendiri. Bekerja untuk tanya ketik dan suara (Gemini Live memanggil alat, sesi suara berakhir, formulir terbuka). Tombol "Buka formulir" tetap ada di percakapan. Butuh server versi 23 (metode `botTanya` mengembalikan `jenis` dan `draf`).
+
 ## [2.3.1] - 2026-12-17
 ### Fixed
 - Tanya suara di HP (PWA terpasang) macet di "Menyambung" bila izin mikrofon tidak muncul: kini ada status per tahap (Meminta izin mikrofon, Menyiapkan, Menyambung), batas waktu tiap tahap, dan pesan langkah mengizinkan mikrofon yang menyesuaikan Android atau iPhone/iPad. Izin yang sudah ditolak langsung dikenali.
