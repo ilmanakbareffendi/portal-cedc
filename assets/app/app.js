@@ -167,7 +167,9 @@ const live=typeof google!=="undefined"&&!!google.script?.run;
 const main=$("#main"),panel=$("#panel"),dlg=$("#dlg"),unitSel=$("#unit");
 const KEY="cedc-portal-sheets-v1",FKEY="cedc-portal-filter",VKEY="cedc-portal-view";
 const UNITS=m.units;
-const UNAME={CARU:"Career and Alumni Relations",IRU:"Industry Relations",IIU:"Industry Immersion",LAU:"Linkage and Alignment",TEU:"Training and Entrepreneurship",QAU:"Quality Assurance"};
+const UNAME={CARU:"Career and Alumni Relations",IRU:"Industry Relations",IIU:"Industry Immersion",LAU:"Linkage and Alignment",TEU:"Training and Entrepreneurship",QAU:"Quality Assurance",CEDC:"Kepala CEDC"};
+// 17 Des: unit CEDC (Kepala CEDC) untuk rapat pusat; tidak ditawarkan sebagai unit tamu (tidak punya PIC sendiri).
+const tamuDari=u=>UNITS.filter(x=>x!==u&&x!=="CEDC");
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const cv=u=>"var(--"+(UNITS.includes(u)?u:"QAU")+")";
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch{return d;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}};
@@ -470,7 +472,7 @@ function buat(){
   const crumb='<div class="crumb"><button type="button" data-go="beranda">Beranda</button>›<span>Buat kegiatan</span></div>';
   if(!owned())return crumb+'<h1>Akses <b>baca saja</b></h1><p class="lede">Pilih unit Anda di bilah atas untuk membuat kegiatan.</p>';
   const f=draft;f.day ||= route.d||add(today(),1);f.start ||= route.s||"09:00";f.end ||= route.e||tstr(Math.min(mins(f.start)+60,23*60+30));
-  const chips=UNITS.filter(u=>u!==unit).map(u=>'<label class="fchip" style="--c:'+cv(u)+'" title="'+UNAME[u]+'"><input type="checkbox" name="guests" value="'+u+'"'+((f.guests||[]).includes(u)?" checked":"")+'><span class="dot"></span>'+u+'</label>').join("");
+  const chips=tamuDari(unit).map(u=>'<label class="fchip" style="--c:'+cv(u)+'" title="'+UNAME[u]+'"><input type="checkbox" name="guests" value="'+u+'"'+((f.guests||[]).includes(u)?" checked":"")+'><span class="dot"></span>'+u+'</label>').join("");
   return crumb+'<form class="ed" id="activity-form" autocomplete="off"><div>'+
    '<input class="ttl-in" id="kt" name="title" placeholder="Tambahkan judul kegiatan" aria-label="Judul kegiatan" maxlength="100" required value="'+esc(f.title)+'">'+
    '<div class="rowf">'+I.clock+'<div class="line"><div class="fld w-date"><input type="date" id="kd" name="day" required value="'+esc(f.day)+'"><label for="kd">Tanggal</label></div><div class="fld w-time"><input type="time" id="k1" name="start" step="900" required value="'+esc(f.start)+'"><label for="k1">Mulai (WIB)</label></div><div class="fld w-time"><input type="time" id="k2" name="end" step="900" required value="'+esc(f.end)+'"><label for="k2">Selesai (WIB)</label></div></div></div>'+
@@ -478,7 +480,7 @@ function buat(){
    '<div class="rowf">'+I.cam+'<label class="sw"><span><b class="w5">Tambahkan Google Meet</b><br><span class="mt" id="meetHint"></span></span><input type="checkbox" id="km" name="wantMeet"'+(f.wantMeet?" checked":"")+'></label></div>'+
    '<div class="rowf">'+I.doc+'<div><div class="mt lab">Masuk laporan program?</div><div class="seg segr" role="radiogroup" aria-label="Masuk laporan program?"><label><input type="radio" name="lapor" value="0"'+(f.lapor?"":" checked")+'>Agenda saja</label><label><input type="radio" name="lapor" value="1"'+(f.lapor?" checked":"")+'>Dilaporkan</label></div>'+
    '<div class="line mt12" id="progRow"'+(f.lapor?"":" hidden")+'><div class="fld w-full"><select id="kp" name="program"><option value="">Pilih nanti dari detail kegiatan</option>'+programs().map(p=>'<option value="'+esc(p.id)+'"'+(p.id===f.program?" selected":"")+'>'+esc(p.name)+'</option>').join("")+'</select><label for="kp">Program</label></div>'+btn(I.plus+"Program baru",'data-act="new-program-ed"',"text")+'</div></div></div>'+
-   '<div class="rowf">'+I.ppl+'<div><div class="mt lab">Undang unit · PIC unit menerima email undangan saat terbit</div><div class="fchips">'+chips+'</div><p class="note" id="receivers"></p></div></div>'+
+   '<div class="rowf">'+I.ppl+'<div><div class="mt lab">Undang unit · PIC unit menerima email undangan saat terbit</div><div class="fchips">'+chips+'<button type="button" class="fchip all" data-act="tamu-semua">Undang semua unit</button></div><p class="note" id="receivers"></p></div></div>'+
    '<div class="rowf">'+I.note+'<div class="fld"><textarea id="kn" name="notes" maxlength="1000" placeholder=" ">'+esc(f.notes)+'</textarea><label for="kn">Catatan (opsional)</label></div></div>'+
    '<div class="err" id="form-error" role="alert" hidden></div>'+
    '<div class="ed-acts"><span class="hint">Penyelenggara: <b>'+esc(UNAME[unit])+'</b>. Pilih "Dilaporkan" bila kegiatan masuk laporan program; programnya boleh dipilih nanti.</span>'+btn("Batal",'data-act="cancel-edit"')+'<button class="btn fill" type="submit" id="publish-activity">'+(live?"Terbitkan ke Master Agenda":"Terbitkan simulasi")+'</button></div>'+
@@ -906,6 +908,7 @@ async function actClick(t,x){
   if(x==="cancel-edit"){const dd=draft.day;draft={};go({p:"kegiatan",d:dd});return;}
   if(x==="close-dlg"){dlg.close();return;}
   if(x==="new-program"){programForm();return;}
+  if(x==="tamu-semua"){const cs=$$('#activity-form input[name="guests"]'),on=cs.some(c=>!c.checked);cs.forEach(c=>{c.checked=on;});edSync();return;}
   if(x==="ke-hp"){hpSetPref("auto");hpSwitch();if(!hpMode)snack("Tampilan HP muncul otomatis di layar selebar HP.");return;}
   if(x==="new-program-ed"){const f=$("#activity-form");if(f)Object.assign(draft,readForm(f));programForm(null,"buat");return;}
   if(x==="indicator"){addIndicator();return;}
@@ -1040,8 +1043,8 @@ const hpTime=a=>hm(a.start)+"–"+hm(a.end);
 const hpSec=(t,n)=>'<div class="hsec"><span>'+esc(t)+'</span>'+(n!==undefined&&n!==""?'<span>'+esc(n)+'</span>':'')+'</div>';
 const hpEmpty=(t,s)=>'<div class="hempty">'+empty(t,s)+'</div>';
 const hpBig=(label,attrs="",cls="")=>'<button type="button" class="hbig '+cls+'" '+attrs+'>'+label+'</button>';
-// Pil akun: unit aktif + avatar dalam satu tombol (keputusan Ilman 7 Des 22.09). ANALIS tampil sebagai "CEDC".
-const hpUL=u=>u==="ANALIS"?"CEDC":u;
+// Pil akun: unit aktif + avatar dalam satu tombol (keputusan Ilman 7 Des 22.09). ANALIS tampil sebagai "Semua" (17 Des: "CEDC" kini unit Kepala CEDC).
+const hpUL=u=>u==="ANALIS"?"Semua":u;
 const HP_PORTAL="https://script.google.com/a/macros/unprimdn.ac.id/s/AKfycbzeZJ-TomUOGPxB4maTggFQjMl1n7sxXFUOb596olevF9SBT1Rxn5ZbcroMwNZP1-Y5rg/exec";
 /* Keluar lalu kembali ke portal. Tanpa continue, Chrome Android (akun terikat perangkat) menampilkan pemilih akun lalu membuka Kelola akun. */
 const HP_KELUAR="https://accounts.google.com/Logout?continue="+encodeURIComponent("https://appengine.google.com/_ah/logout?continue="+HP_PORTAL);
@@ -1189,7 +1192,7 @@ function hpHead(){
   return '<div class="htop">'+hpLogo()+'<span class="sp"></span>'+hpTanyaBtn()+'<button type="button" class="hib" data-hact="cari" aria-label="Cari">'+J.cari+'</button>'+hpPill()+'</div>';
 }
 function hpHari(){
-  const td=today(),tm=add(td,1),who=unit==="ANALIS"?"CEDC · semua unit":unit;
+  const td=today(),tm=add(td,1),who=unit==="ANALIS"?"Semua unit":unit==="CEDC"?"Kepala CEDC":unit;
   const w=hpW();
   let h=(w?'<div class="hwr"><section class="hpg hl">':'<section class="hpg">'+hpHead())+'<h1 class="h1">Hari ini</h1><p class="hsub">'+HARI[dow(td)]+', '+dnum(td)+' '+BULAN[mnum(td)]+' · '+esc(who)+'</p>';
   if(!recordsLoaded)return h+skel(4)+'</section>'+(w?'</div>':'');
@@ -1340,7 +1343,8 @@ function hpBentrokHtml(){
 function hpBuat(){
   if(!owned())return null;
   const f=hdraft,timeBad=f.end<=f.start;
-  const guests=UNITS.filter(u=>u!==unit).map(u=>{const on=f.guests.includes(u);return '<button type="button" class="hchip g'+(on?" on":"")+'" data-hguest="'+u+'" aria-pressed="'+on+'" title="'+UNAME[u]+'">'+hpDot(cv(u))+u+'</button>';}).join("");
+  const tamu=tamuDari(unit),semua=tamu.every(u=>f.guests.includes(u));
+  const guests=tamu.map(u=>{const on=f.guests.includes(u);return '<button type="button" class="hchip g'+(on?" on":"")+'" data-hguest="'+u+'" aria-pressed="'+on+'" title="'+UNAME[u]+'">'+hpDot(cv(u))+u+'</button>';}).join("")+'<button type="button" class="hchip g all'+(semua?" on":"")+'" data-hguest="*" aria-pressed="'+semua+'">'+(semua?"Batalkan semua":"Undang semua unit")+'</button>';
   const p=prg(f.program);
   let b='<div class="hctx">'+hpDot(cv(unit))+hpU(unit)+'<span> · Kegiatan baru</span><button type="button" class="hib x" data-hclose aria-label="Tutup">'+J.x+'</button></div><form id="hpForm" data-hform="buat" autocomplete="off">';
   b+=hpFl("Judul kegiatan",'<input name="title" maxlength="100" required value="'+esc(f.title)+'" placeholder="Misalnya Sosialisasi Job Fair">',"big");
@@ -1597,7 +1601,7 @@ function akunInti(tutup){
   const nama=sess?.name||(sess?.email||"Mode lokal").split("@")[0];
   let b='<div class="hakun">'+hpAva("lg")+'<span><b>'+esc(nama)+'</b><small>'+esc(kepala?"Kepala CEDC · semua unit":(sess?.email||"Data contoh di browser ini"))+'</small></span>'+(tutup?'<button type="button" class="hib x" data-hclose aria-label="Tutup">'+J.x+'</button>':'')+'</div>';
   b+='<div class="hsec"><span>Lihat sebagai</span></div><div role="radiogroup" aria-label="Lihat sebagai">';
-  b+=opts.map(u=>'<button type="button" class="hsee'+(u===unit?" on":"")+'" data-hunitsel="'+u+'" role="radio" aria-checked="'+(u===unit)+'">'+(u==="ANALIS"?'<span class="gi">'+J.grid+'</span>':hpDot(cv(u)))+'<span class="bd"><b>'+(u==="ANALIS"?"CEDC":u)+'</b><small>'+esc(u==="ANALIS"?(kepala?"Semua unit · satu-satunya tampilan":"Semua unit · baca saja"):(opts.length>2?(UNAME[u]||""):"Unit Anda · agenda dan laporan "+u))+'</small></span>'+(u===unit?J.ok:"")+'</button>').join("");
+  b+=opts.map(u=>'<button type="button" class="hsee'+(u===unit?" on":"")+'" data-hunitsel="'+u+'" role="radio" aria-checked="'+(u===unit)+'">'+(u==="ANALIS"?'<span class="gi">'+J.grid+'</span>':hpDot(cv(u)))+'<span class="bd"><b>'+(u==="ANALIS"?"Semua unit":u)+'</b><small>'+esc(u==="ANALIS"?(kepala?"Semua unit · satu-satunya tampilan":"Semua unit · baca saja"):(opts.length>2||u==="CEDC"?(UNAME[u]||""):"Unit Anda · agenda dan laporan "+u))+'</small></span>'+(u===unit?J.ok:"")+'</button>').join("");
   const app=live&&AWAL_APP.app&&AWAL_APP.aktif;// v15: di aplikasi terpasang, ganti akun lewat pemilih akun aplikasi
   if(app)b+='<button type="button" class="hsee" data-happ="masuk"><span class="gi">'+J.grid+'</span><span class="bd"><b>Akun lain</b><small>Pilih akun UNPRI lain, mis. Pusat Karir untuk CEDC</small></span><span class="hrel">Ganti akun</span></button>';
   else if(live&&!opts.includes("ANALIS")&&!(opts.length>2))b+='<a class="hsee" href="https://accounts.google.com/AccountChooser?continue='+encodeURIComponent(HP_PORTAL)+'" target="_blank" rel="noopener" data-hganti><span class="gi">'+J.grid+'</span><span class="bd"><b>CEDC</b><small>Semua unit · akun Pusat Karir</small></span><span class="hrel">Login ulang</span></a>';
@@ -1669,7 +1673,7 @@ function hpLaporSync(top){
   top.vals={};$$('.stp input',f).forEach(i=>{top.vals[i.name]=i.value;});
 }
 function hpPick(t,d,top){
-  if(d.hguest!==undefined){hpBuatSync($("#hpForm"));const g=hdraft.guests;hdraft.guests=g.includes(d.hguest)?g.filter(x=>x!==d.hguest):[...g,d.hguest];hpOverlay();return true;}
+  if(d.hguest!==undefined){hpBuatSync($("#hpForm"));const g=hdraft.guests,t=tamuDari(unit);hdraft.guests=d.hguest==="*"?(t.every(u=>g.includes(u))?[]:t):g.includes(d.hguest)?g.filter(x=>x!==d.hguest):[...g,d.hguest];hpOverlay();return true;}
   if(d.hlaporseg!==undefined){hpBuatSync($("#hpForm"));hdraft.lapor=d.hlaporseg==="1";if(hdraft.lapor&&!hdraft.program)hdraft.program=HPL.mirip(hdraft.title,programs())?.id||"";hpOverlay();return true;}
   if(d.hpick!==undefined){top.sel=d.hpick;hpOverlay();return true;}
   if(d.hseg!==undefined){top.seg=d.hseg;hpOverlay();return true;}
@@ -2022,7 +2026,7 @@ function tnyBukaDraf(jenis,d){
   const p=tnyCariProgram(d.program);
   // Tanggal dari bot dipakai apa adanya, termasuk tanggal yang sudah lewat (mencatat kegiatan yang sudah terjadi).
   Object.assign(hdraft,{day:d.day||hdraft.day,title:d.title||"",location:d.location||"",notes:d.notes||"",wantMeet:!!d.wantMeet,
-    guests:(d.guests||[]).filter(u=>UNITS.includes(u)&&u!==unit),lapor:!!(p||d.program),program:p?p.id:""});
+    guests:(d.guests||[]).filter(u=>tamuDari(unit).includes(u)),lapor:!!(p||d.program),program:p?p.id:""});
   if(d.program&&!p){tny.m.push({r:"b",t:"Program \""+String(d.program).slice(0,110)+"\" belum ada di unit "+unit+". Pilih programnya di formulir (tombol **Program**), atau buat program baru dari sana."});}
   hpOpen("buat",null,true);
 }
@@ -2280,7 +2284,7 @@ render();
 setInterval(()=>{if(route.p==="kegiatan"&&!document.hidden)render();},60000);
 function startSession(s){
   sess=s;
-  unitSel.innerHTML=s.units.map(u=>'<option value="'+u+'">'+u+'</option>').join("")+(s.analyst?'<option value="ANALIS">CEDC · semua unit (baca saja)</option>':"");
+  unitSel.innerHTML=s.units.map(u=>'<option value="'+u+'">'+u+'</option>').join("")+(s.analyst?'<option value="ANALIS">Semua unit (baca saja)</option>':"");
   unit=s.units[0]||"ANALIS";unitSel.value=unit;setAvatar(s.email,s.photo);
   $("#foot").textContent="Masuk sebagai "+s.email+". Data tersimpan di Google Sheets CEDC.";
   // v14: foto dan nama akun menyusul setelah halaman tampil (server tidak memanggil People API saat memuat halaman).
@@ -2290,7 +2294,7 @@ function startSession(s){
 const awal=live?readAwal():null;
 // Aplikasi mandiri: tampilkan data terakhir dari HP (bila ada) seketika, lalu ambil yang segar dari server dalam satu panggilan.
 function terapkanAwal(d){
-  const u0=unit;startSession(d.session);if([...unitSel.options].some(o=>o.value===u0)){unit=u0;unitSel.value=u0;}
+  const u0=unit,sess0=sess,bawaan0=sess&&sess.units[0];startSession(d.session);if(sess0&&u0!==bawaan0&&[...unitSel.options].some(o=>o.value===u0)){unit=u0;unitSel.value=u0;}
   d.reports.forEach(mergeCloud);d.records.forEach(mergeRecord);cloudReady=true;recordsLoaded=true;basi=false;cloudMsg="Tersimpan di Google Sheets";render();
 }
 let segarTs=0,segarJalan=false;
