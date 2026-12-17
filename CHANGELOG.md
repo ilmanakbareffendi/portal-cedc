@@ -2,6 +2,10 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.4.1] - 2026-12-17
+### Fixed
+- Agenda lewat suara: tanggal dan jam dari bot suara dibaca lebih longgar; bila bot memanggil formulir dengan rincian kurang, Google diberi tahu bagian yang kurang (bot bertanya lagi) dan PIC melihat pesannya. Aplikasi memberi tahu bila server belum versi terbaru (bot suara belum bisa mengisi formulir).
+
 ## [2.4.0] - 2026-12-17
 ### Added
 - Tanya CEDC membantu membuat kegiatan dan program: bot bertanya aktif (tanggal, jam, bentrok, program yang cocok, tempat/Meet, unit tamu; untuk program: saran indikator beserta penjelasannya), lalu membuka formulir **Buat kegiatan** atau **Program baru** yang sudah terisi. Bot tidak menerbitkan atau menyimpan; PIC menekan Terbitkan/Simpan sendiri. Bekerja untuk tanya ketik dan suara (Gemini Live memanggil alat, sesi suara berakhir, formulir terbuka). Tombol "Buka formulir" tetap ada di percakapan. Butuh server versi 23 (metode `botTanya` mengembalikan `jenis` dan `draf`).
