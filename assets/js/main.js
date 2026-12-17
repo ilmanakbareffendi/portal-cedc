@@ -3,9 +3,19 @@
 import { mulaiAplikasi } from "./components/mulai.js";
 import { mulaiPasang } from "./components/pasang.js";
 import { mulaiLuring } from "./components/luring.js";
+import { perluMuatUlang } from "./utils/perangkat.js";
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").catch(() => { /* tetap jalan tanpa mode luring */ });
+  const sw = navigator.serviceWorker, adaPengendali = !!sw.controller;
+  let reg = null, versiBaru = false, sembunyiSejak = 0;
+  sw.register("sw.js").then((r) => { reg = r; }).catch(() => { /* tetap jalan tanpa mode luring */ });
+  // Versi baru: service worker baru mengambil alih. Dipakai saat aplikasi dibuka lagi dari latar belakang.
+  sw.addEventListener("controllerchange", () => { if (adaPengendali) versiBaru = true; });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") { sembunyiSejak = Date.now(); return; }
+    if (perluMuatUlang(versiBaru, sembunyiSejak ? Date.now() - sembunyiSejak : 0)) { location.reload(); return; }
+    reg?.update().catch(() => {});
+  });
 }
 try { mulaiLuring(); } catch { /* pemberitahuan luring tidak wajib */ }
 try { mulaiPasang(); } catch { /* banner pasang tidak wajib */ }

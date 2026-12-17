@@ -2065,7 +2065,7 @@ async function hpSuaraMulai(){
   const hidup=()=>sua===s;
   try{
     // 1) masih di dalam ketukan: audio dibuat dan dihidupkan, permintaan mikrofon langsung dikirim (syarat iOS/Android).
-    s.cin=new AudioContext();s.cout=new AudioContext({sampleRate:24000});
+    s.cin=new AudioContext();s.cout=new AudioContext();
     s.cin.resume?.().catch(()=>{});s.cout.resume?.().catch(()=>{});
     const minta=navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
     const izin=await navigator.permissions?.query({name:"microphone"}).catch(()=>null);
@@ -2073,10 +2073,9 @@ async function hpSuaraMulai(){
     const stream=await tnyBatas(minta,15000,"izin");
     if(!hidup()){stream.getTracks().forEach(t=>t.stop());return;}
     s.stream=stream;s.st="token";hpTanyaGambar();
-    await tnyBatas(Promise.all([s.cin.audioWorklet.addModule(TNY_WORKLET),s.cout.audioWorklet.addModule(TNY_WORKLET)]),15000,"audio");
+    await tnyBatas(s.cin.audioWorklet.addModule(TNY_WORKLET),15000,"audio");
     if(!hidup())return;
-    s.putar=new AudioWorkletNode(s.cout,"tny-putar",{outputChannelCount:[1]});
-    s.ana=s.cout.createAnalyser();s.ana.fftSize=512;s.putar.connect(s.ana);s.ana.connect(s.cout.destination);
+    tnyKeluarSiap(s);
     // 2) token sekali pakai dari server
     const r=await tnyBatas(CEDCPilot.bridge(google,"botSuara",{}),20000,"token");
     if(!hidup())return;
@@ -2114,7 +2113,7 @@ function tnyGelombang(){
 function tnyPesan(d){
   if(!sua)return;
   if(d.setupComplete){
-    sua.st="dengar";sua.siap=true;clearTimeout(sua.tunggu);
+    sua.st="dengar";sua.siap=true;clearTimeout(sua.tunggu);sua.cout.resume?.().catch(()=>{});
     tnyMikMulai(sua);hpTanyaGambar();if(!sua.raf)tnyGelombang();return;
   }
   // Bot memanggil alat (siapkan_kegiatan / siapkan_program): jawab ke Google, akhiri sesi suara, buka formulir terisi.
@@ -2132,8 +2131,8 @@ function tnyPesan(d){
   const c=d.serverContent;if(!c)return;
   if(c.inputTranscription?.text)tnyTulis("u",c.inputTranscription.text);
   if(c.outputTranscription?.text){tnyTulis("b",c.outputTranscription.text);sua.st="bicara";}
-  (c.modelTurn?.parts||[]).forEach(p=>{if(p.inlineData?.data){sua.putar.port.postMessage(tnyDariB64(p.inlineData.data));sua.st="bicara";}});
-  if(c.interrupted){sua.putar.port.postMessage("stop");sua.st="dengar";tnySelesaiGiliran();}
+  (c.modelTurn?.parts||[]).forEach(p=>{if(p.inlineData?.data){tnyPutar(sua,tnyDariB64(p.inlineData.data));sua.st="bicara";}});
+  if(c.interrupted){tnyDiam(sua);sua.st="dengar";tnySelesaiGiliran();}
   if(c.turnComplete){sua.st="dengar";tnySelesaiGiliran();}
 }
 // Mikrofon -> Google. Jalur utama AudioWorklet; node rekam disambung ke tujuan lewat gain 0 (Chrome Android hanya
@@ -2165,13 +2164,32 @@ function tnyMikCadangan(s){
     src.connect(sp);sp.connect(c.destination);Object.assign(s,{src2:src,sp});s.jalur="jalur cadangan";
   }catch(e){s.jalur="galat cadangan: "+String(e?.message||e).slice(0,80);}
 }
+// Suara bot (PCM 24 kHz) diputar sebagai potongan AudioBuffer berurutan di AudioContext laju bawaan perangkat; browser
+// yang menyesuaikan laju. (Sebelumnya AudioContext 24 kHz + worklet: di Chrome Android HP Ilman tidak berbunyi.)
+function tnyKeluarSiap(s){
+  s.ana=s.cout.createAnalyser();s.ana.fftSize=512;s.ana.connect(s.cout.destination);s.srcs=[];s.tNext=0;
+}
+function tnyKeluarBaru(s){try{s.cout.close();}catch{}s.cout=new AudioContext();s.cout.resume?.().catch(()=>{});tnyKeluarSiap(s);}
+function tnyPutar(s,f){
+  if(!s||!f.length)return;
+  let c=s.cout;
+  if(c.state!=="running"){c.resume?.().catch(()=>{});
+    // Tidak kunjung berjalan (Android memindah audio saat mikrofon dibuka): ganti dengan AudioContext baru.
+    if(!s.mati0)s.mati0=Date.now();else if(Date.now()-s.mati0>1200){s.mati0=0;tnyKeluarBaru(s);c=s.cout;}}
+  else s.mati0=0;
+  const b=c.createBuffer(1,f.length,24000);b.copyToChannel(f,0);
+  const x=c.createBufferSource();x.buffer=b;x.connect(s.ana);
+  const t=Math.max(c.currentTime+0.04,s.tNext||0);x.start(t);s.tNext=t+b.duration;
+  s.srcs.push(x);x.onended=()=>{const i=s.srcs.indexOf(x);if(i>=0)s.srcs.splice(i,1);};
+}
+function tnyDiam(s){if(!s)return;(s.srcs||[]).forEach(x=>{try{x.stop();}catch{}});s.srcs=[];s.tNext=0;}
 function hpSuaraStop(pesan){
   const s=sua;sua=null;if(!s)return;
   clearTimeout(s.batas);clearTimeout(s.tunggu);cancelAnimationFrame(s.raf);(s.jaga||[]).forEach(clearTimeout);tnyLvMic=0;
   try{s.src?.disconnect();s.rek?.disconnect();s.nol?.disconnect();s.src2?.disconnect();s.sp?.disconnect();}catch{}
   try{s.stream?.getTracks().forEach(t=>t.stop());}catch{}
   try{if(s.ws&&s.ws.readyState<2)s.ws.close(1000);}catch{}
-  try{s.cin?.close();s.cout?.close();s.cin2?.close();}catch{}
+  tnyDiam(s);try{s.cin?.close();s.cout?.close();s.cin2?.close();}catch{}
   tnySelesaiGiliran();
   if(typeof s.sisa==="number")tny.sisaSuara=s.sisa;
   if(pesan)tny.m.push({r:"b",t:pesan,e:/gagal|ditolak|terputus|belum|habis|ditutup/i.test(pesan)});

@@ -44,3 +44,12 @@ export function teksTunggu(ms) {
   if (ms < 10000) return "Menyiapkan laporan unit…";
   return "Hampir siap…";
 }
+
+/**
+ * Muat ulang otomatis setelah versi baru aplikasi terpasang? Hanya bila service worker baru sudah mengambil alih
+ * (ada versi baru) dan aplikasi baru kembali dari latar belakang setelah minimal 30 dtk, agar isian yang sedang
+ * diketik tidak hilang. Di Android, aplikasi terpasang jarang benar-benar tertutup, jadi tanpa ini versi lama terus dipakai.
+ */
+export function perluMuatUlang(adaVersiBaru, lamaTersembunyiMs) {
+  return !!adaVersiBaru && Number(lamaTersembunyiMs) >= 30000;
+}
