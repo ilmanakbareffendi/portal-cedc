@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { modeAplikasi, perangkatIOS, browserDalamAplikasi, tundaBerlaku, asalPortal, bacaPesan } from "../assets/js/utils/perangkat.js";
+import { modeAplikasi, perangkatIOS, browserDalamAplikasi, tundaBerlaku, asalPortal, bacaPesan, perluMuatUlang } from "../assets/js/utils/perangkat.js";
 
 test("modeAplikasi", () => {
   assert.equal(modeAplikasi(true, undefined), true);
@@ -51,4 +51,11 @@ test("teksTunggu", async () => {
   assert.equal(teksTunggu(3000), "Memuat agenda hari ini…");
   assert.equal(teksTunggu(8000), "Menyiapkan laporan unit…");
   assert.equal(teksTunggu(11000), "Hampir siap…");
+});
+
+test("perluMuatUlang: hanya versi baru dan setelah 30 detik di latar belakang", () => {
+  assert.equal(perluMuatUlang(true, 31000), true);
+  assert.equal(perluMuatUlang(true, 5000), false, "isian yang baru ditinggal sebentar tidak hilang");
+  assert.equal(perluMuatUlang(false, 600000), false);
+  assert.equal(perluMuatUlang(true, NaN), false);
 });

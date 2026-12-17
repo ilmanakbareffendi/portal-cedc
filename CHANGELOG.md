@@ -2,6 +2,13 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.4.3] - 2026-12-17
+### Fixed
+- Tanya suara di HP: suara jawaban bot tidak terdengar. Suara diputar sebagai potongan AudioBuffer berurutan di AudioContext laju bawaan perangkat (bukan AudioContext 24 kHz + worklet); audio diganti baru bila tidak kunjung berjalan. Worklet kini hanya untuk merekam.
+- Versi baru aplikasi terpakai tanpa pasang ulang: bila versi baru sudah terunduh, aplikasi dimuat ulang saat dibuka lagi dari latar belakang setelah minimal 30 detik (`perluMuatUlang`, diuji).
+### Changed
+- Gaya bicara bot suara lebih cepat, santai, dan bersemangat (instruksi server).
+
 ## [2.4.2] - 2026-12-17
 ### Fixed
 - Tanya suara di HP Android: "Mendengarkan" tetapi suara tidak masuk (gelombang diam). Perekam disambung ke keluaran audio (syarat Chrome Android), audio dihidupkan ulang bila diam, lalu jalur cadangan dipakai otomatis; bila tetap diam, sesi berhenti dengan pesan dan keterangan teknis untuk diagnosis.
