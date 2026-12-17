@@ -2,6 +2,10 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.4.2] - 2026-12-17
+### Fixed
+- Tanya suara di HP Android: "Mendengarkan" tetapi suara tidak masuk (gelombang diam). Perekam disambung ke keluaran audio (syarat Chrome Android), audio dihidupkan ulang bila diam, lalu jalur cadangan dipakai otomatis; bila tetap diam, sesi berhenti dengan pesan dan keterangan teknis untuk diagnosis.
+
 ## [2.4.1] - 2026-12-17
 ### Fixed
 - Agenda lewat suara: tanggal dan jam dari bot suara dibaca lebih longgar; bila bot memanggil formulir dengan rincian kurang, Google diberi tahu bagian yang kurang (bot bertanya lagi) dan PIC melihat pesannya. Aplikasi memberi tahu bila server belum versi terbaru (bot suara belum bisa mengisi formulir).

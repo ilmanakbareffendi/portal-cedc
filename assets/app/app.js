@@ -2115,10 +2115,7 @@ function tnyPesan(d){
   if(!sua)return;
   if(d.setupComplete){
     sua.st="dengar";sua.siap=true;clearTimeout(sua.tunggu);
-    const src=sua.cin.createMediaStreamSource(sua.stream),rek=new AudioWorkletNode(sua.cin,"tny-rekam");sua.rek=rek;
-    rek.port.onmessage=e=>{const f=e.data;let q=0;for(let i=0;i<f.length;i++)q+=f[i]*f[i];tnyLvMic=Math.sqrt(q/f.length);
-      if(sua?.ws?.readyState===1)sua.ws.send(JSON.stringify({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:tnyKeB64(f)}}}));};
-    src.connect(rek);sua.src=src;hpTanyaGambar();if(!sua.raf)tnyGelombang();return;
+    tnyMikMulai(sua);hpTanyaGambar();if(!sua.raf)tnyGelombang();return;
   }
   // Bot memanggil alat (siapkan_kegiatan / siapkan_program): jawab ke Google, akhiri sesi suara, buka formulir terisi.
   if(d.toolCall){
@@ -2139,13 +2136,42 @@ function tnyPesan(d){
   if(c.interrupted){sua.putar.port.postMessage("stop");sua.st="dengar";tnySelesaiGiliran();}
   if(c.turnComplete){sua.st="dengar";tnySelesaiGiliran();}
 }
+// Mikrofon -> Google. Jalur utama AudioWorklet; node rekam disambung ke tujuan lewat gain 0 (Chrome Android hanya
+// memproses node yang tersambung ke tujuan). Penjaga: bila 2 dtk tanpa potongan suara, audio dihidupkan lagi; 4,5 dtk:
+// jalur cadangan ScriptProcessor di AudioContext baru; 8 dtk: berhenti dengan keterangan diagnosis.
+function tnyKirimMik(s,f){
+  if(sua!==s)return;s.n=(s.n||0)+1;let q=0;for(let i=0;i<f.length;i++)q+=f[i]*f[i];tnyLvMic=Math.sqrt(q/f.length);
+  if(s.ws?.readyState===1)s.ws.send(JSON.stringify({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:tnyKeB64(f)}}}));
+}
+function tnyMikMulai(s){
+  s.n=0;
+  try{
+    const src=s.cin.createMediaStreamSource(s.stream),rek=new AudioWorkletNode(s.cin,"tny-rekam"),nol=s.cin.createGain();nol.gain.value=0;
+    rek.port.onmessage=e=>tnyKirimMik(s,e.data);src.connect(rek);rek.connect(nol);nol.connect(s.cin.destination);Object.assign(s,{src,rek,nol});
+  }catch(e){s.jalur="galat worklet: "+String(e?.message||e).slice(0,80);}
+  s.jaga=[setTimeout(()=>{if(sua===s&&!s.n)s.cin.resume?.().catch(()=>{});},2000),
+    setTimeout(()=>{if(sua===s&&!s.n)tnyMikCadangan(s);},4500),
+    setTimeout(()=>{if(sua===s&&!s.n){const t=s.stream?.getAudioTracks?.()[0];
+      hpSuaraStop("Mikrofon terbuka tetapi suaranya tidak masuk ke aplikasi. Tutup aplikasi lain yang memakai mikrofon (telepon, perekam, WhatsApp), lalu coba lagi. Keterangan teknis: audio "+(s.cin?.state||"-")+"/"+(s.cin2?.state||"-")+", mikrofon "+(t?t.readyState+(t.muted?" bisu":""):"-")+", laju "+(s.cin?.sampleRate||"-")+(s.jalur?", "+s.jalur:"")+".");}},8000)];
+}
+function tnyMikCadangan(s){
+  try{
+    s.src?.disconnect();s.rek?.disconnect();
+    const c=new AudioContext();s.cin2=c;c.resume?.().catch(()=>{});
+    const src=c.createMediaStreamSource(s.stream),sp=c.createScriptProcessor(4096,1,1),r=c.sampleRate/16000,buf=new Float32Array(512);
+    let i=0,pos=0,acc=0,n=0;
+    sp.onaudioprocess=e=>{const ch=e.inputBuffer.getChannelData(0);
+      for(let k=0;k<ch.length;k++){acc+=ch[k];n++;pos++;if(pos>=r){pos-=r;buf[i++]=acc/n;acc=0;n=0;if(i===512){tnyKirimMik(s,buf.slice());i=0;}}}};
+    src.connect(sp);sp.connect(c.destination);Object.assign(s,{src2:src,sp});s.jalur="jalur cadangan";
+  }catch(e){s.jalur="galat cadangan: "+String(e?.message||e).slice(0,80);}
+}
 function hpSuaraStop(pesan){
   const s=sua;sua=null;if(!s)return;
-  clearTimeout(s.batas);clearTimeout(s.tunggu);cancelAnimationFrame(s.raf);tnyLvMic=0;
-  try{s.src?.disconnect();s.rek?.disconnect();}catch{}
+  clearTimeout(s.batas);clearTimeout(s.tunggu);cancelAnimationFrame(s.raf);(s.jaga||[]).forEach(clearTimeout);tnyLvMic=0;
+  try{s.src?.disconnect();s.rek?.disconnect();s.nol?.disconnect();s.src2?.disconnect();s.sp?.disconnect();}catch{}
   try{s.stream?.getTracks().forEach(t=>t.stop());}catch{}
   try{if(s.ws&&s.ws.readyState<2)s.ws.close(1000);}catch{}
-  try{s.cin?.close();s.cout?.close();}catch{}
+  try{s.cin?.close();s.cout?.close();s.cin2?.close();}catch{}
   tnySelesaiGiliran();
   if(typeof s.sisa==="number")tny.sisaSuara=s.sisa;
   if(pesan)tny.m.push({r:"b",t:pesan,e:/gagal|ditolak|terputus|belum|habis|ditutup/i.test(pesan)});
