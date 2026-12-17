@@ -2020,7 +2020,8 @@ function tnyBukaDraf(jenis,d){
   }
   hpNewDraft({day:d.day,start:d.start,end:d.end});
   const p=tnyCariProgram(d.program);
-  Object.assign(hdraft,{title:d.title||"",location:d.location||"",notes:d.notes||"",wantMeet:!!d.wantMeet,
+  // Tanggal dari bot dipakai apa adanya, termasuk tanggal yang sudah lewat (mencatat kegiatan yang sudah terjadi).
+  Object.assign(hdraft,{day:d.day||hdraft.day,title:d.title||"",location:d.location||"",notes:d.notes||"",wantMeet:!!d.wantMeet,
     guests:(d.guests||[]).filter(u=>UNITS.includes(u)&&u!==unit),lapor:!!(p||d.program),program:p?p.id:""});
   if(d.program&&!p){tny.m.push({r:"b",t:"Program \""+String(d.program).slice(0,110)+"\" belum ada di unit "+unit+". Pilih programnya di formulir (tombol **Program**), atau buat program baru dari sana."});}
   hpOpen("buat",null,true);
