@@ -2,6 +2,14 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.3.1] - 2026-12-17
+### Fixed
+- Tanya suara di HP (PWA terpasang) macet di "Menyambung" bila izin mikrofon tidak muncul: kini ada status per tahap (Meminta izin mikrofon, Menyiapkan, Menyambung), batas waktu tiap tahap, dan pesan langkah mengizinkan mikrofon yang menyesuaikan Android atau iPhone/iPad. Izin yang sudah ditolak langsung dikenali.
+- Mikrofon direkam pada laju asli perangkat lalu diturunkan ke 16 kHz di AudioWorklet (HP tidak bisa dipaksa 16 kHz). AudioContext dihidupkan di dalam ketukan.
+- Tombol Selesai bereaksi saat disentuh, termasuk ketika sesi masih menunggu izin.
+### Changed
+- Gelombang suara hanya bergerak bila ada suara (mikrofon saat mendengarkan, suara bot saat menjawab).
+
 ## [2.3.0] - 2026-12-16
 ### Added
 - Tanya CEDC suara: tombol mikrofon di panel Tanya CEDC. Server memberi token sementara sekali pakai (metode API `botSuara`, Gemini 4 Live); suara dikirim langsung ke Google lewat WebSocket, jawaban diputar dan transkrip dua arah tampil di panel. Sesi maks 5 menit, 3 sesi per akun per hari; berhenti saat panel ditutup atau aplikasi disembunyikan.

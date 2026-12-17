@@ -1929,40 +1929,73 @@ function tnyTulis(r,teks){
   tnyGambarNanti();
 }
 function tnySelesaiGiliran(){tny.m.forEach(x=>{if(x.v)x.done=true;});tnyGambarNanti();}
+// Batas waktu per tahap: tanpa ini, izin mikrofon yang tidak pernah muncul (PWA di HP) membuat sesi diam selamanya.
+function tnyBatas(p,ms,kode){let t;return Promise.race([p,new Promise((_,j)=>{t=setTimeout(()=>{const e=new Error(kode);e.name="TnyWaktu";j(e);},ms);})]).finally(()=>clearTimeout(t));}
+const tnyAndroid=()=>/Android/i.test(navigator.userAgent),tnyApple=()=>/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+function tnyPesanIzin(){
+  if(tnyAndroid())return "Mikrofon belum diizinkan. Di Android: tekan lama ikon aplikasi Portal CEDC > Info aplikasi (ⓘ) > Izin > Mikrofon > Izinkan. Bila tidak ada, buka Chrome > ⋮ > Setelan > Setelan situs > Mikrofon, lalu izinkan ilmanakbareffendi.github.io. Setelah itu tutup aplikasi, buka lagi, dan ketuk mikrofon.";
+  if(tnyApple())return "Mikrofon belum diizinkan. Di iPhone/iPad: buka Pengaturan > Aplikasi > Safari > Mikrofon, pilih Tanya atau Izinkan. Pastikan juga Pengaturan > Durasi Layar tidak membatasi mikrofon. Lalu tutup aplikasi Portal CEDC (geser dari daftar aplikasi), buka lagi, ketuk mikrofon, dan pilih Izinkan.";
+  return "Mikrofon belum diizinkan. Klik ikon gembok di samping alamat situs, izinkan Mikrofon, lalu coba lagi.";
+}
 async function hpSuaraMulai(){
   if(sua||tny.sibuk)return;
   if(!tnySuaraBisa()){tny.m.push({r:"b",t:"Perangkat atau browser ini belum mendukung tanya suara. Pakai tanya ketik.",e:true});hpTanyaGambar();return;}
-  sua={st:"sambung"};hpTanyaGambar();
+  const s={st:"izin"};sua=s;hpTanyaGambar();
+  const hidup=()=>sua===s;
   try{
-    // 1) di dalam ketukan: mikrofon + audio
-    sua.cin=new AudioContext({sampleRate:16000});sua.cout=new AudioContext({sampleRate:24000});
-    sua.stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-    if(!sua)return;
-    await Promise.all([sua.cin.audioWorklet.addModule(TNY_WORKLET),sua.cout.audioWorklet.addModule(TNY_WORKLET)]);
-    sua.putar=new AudioWorkletNode(sua.cout,"tny-putar");sua.putar.connect(sua.cout.destination);
+    // 1) masih di dalam ketukan: audio dibuat dan dihidupkan, permintaan mikrofon langsung dikirim (syarat iOS/Android).
+    s.cin=new AudioContext();s.cout=new AudioContext({sampleRate:24000});
+    s.cin.resume?.().catch(()=>{});s.cout.resume?.().catch(()=>{});
+    const minta=navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    const izin=await navigator.permissions?.query({name:"microphone"}).catch(()=>null);
+    if(izin?.state==="denied"){minta.then(x=>x.getTracks().forEach(t=>t.stop()),()=>{});const e=new Error("ditolak");e.name="NotAllowedError";throw e;}
+    const stream=await tnyBatas(minta,15000,"izin");
+    if(!hidup()){stream.getTracks().forEach(t=>t.stop());return;}
+    s.stream=stream;s.st="token";hpTanyaGambar();
+    await tnyBatas(Promise.all([s.cin.audioWorklet.addModule(TNY_WORKLET),s.cout.audioWorklet.addModule(TNY_WORKLET)]),15000,"audio");
+    if(!hidup())return;
+    s.putar=new AudioWorkletNode(s.cout,"tny-putar",{outputChannelCount:[1]});
+    s.ana=s.cout.createAnalyser();s.ana.fftSize=512;s.putar.connect(s.ana);s.ana.connect(s.cout.destination);
     // 2) token sekali pakai dari server
-    const r=await CEDCPilot.bridge(google,"botSuara",{});
-    if(!sua)return;
-    sua.sisa=r.sisa;sua.akhir=Date.now()+r.menit*60000;
+    const r=await tnyBatas(CEDCPilot.bridge(google,"botSuara",{}),20000,"token");
+    if(!hidup())return;
+    s.sisa=r.sisa;s.st="sambung";hpTanyaGambar();
     // 3) sambungan langsung ke Google
-    const ws=new WebSocket(TNY_WS+"?access_token="+encodeURIComponent(r.token));sua.ws=ws;
+    const ws=new WebSocket(TNY_WS+"?access_token="+encodeURIComponent(r.token));s.ws=ws;
     ws.onopen=()=>ws.send(JSON.stringify({setup:r.setup}));
-    ws.onmessage=async e=>{let d;try{d=JSON.parse(typeof e.data==="string"?e.data:await (e.data.text?e.data.text():new Response(e.data).text()));}catch{return;}tnyPesan(d);};
-    ws.onerror=()=>hpSuaraStop("Sambungan suara terputus. Coba lagi atau pakai tanya ketik.");
-    ws.onclose=e=>{if(sua)hpSuaraStop(e.code===1000||e.code===1005?"":"Sesi suara ditutup Google ("+e.code+(e.reason?": "+String(e.reason).slice(0,120):"")+").");};
-    sua.batas=setTimeout(()=>hpSuaraStop("Sesi suara selesai ("+r.menit+" menit)."),r.menit*60000);
+    ws.onmessage=async e=>{let d;try{d=JSON.parse(typeof e.data==="string"?e.data:await (e.data.text?e.data.text():new Response(e.data).text()));}catch{return;}if(hidup())tnyPesan(d);};
+    ws.onerror=()=>{if(hidup())hpSuaraStop("Sambungan suara terputus. Periksa internet, lalu coba lagi atau pakai tanya ketik.");};
+    ws.onclose=e=>{if(!hidup())return;hpSuaraStop(s.siap&&(e.code===1000||e.code===1005)?"":"Sesi suara ditutup Google ("+e.code+(e.reason?": "+String(e.reason).slice(0,120):"")+").");};
+    s.tunggu=setTimeout(()=>{if(hidup()&&!s.siap)hpSuaraStop("Google tidak menjawab. Periksa internet, lalu coba lagi.");},15000);
+    s.batas=setTimeout(()=>{if(hidup())hpSuaraStop("Sesi suara selesai ("+r.menit+" menit).");},r.menit*60000);
   }catch(err){
-    const m=String(err?.message||err||"");
-    hpSuaraStop(/NotAllowed|Permission|denied/i.test(err?.name+" "+m)?"Izin mikrofon ditolak. Izinkan mikrofon untuk aplikasi ini di pengaturan browser, lalu coba lagi.":m.slice(0,300)||"Tanya suara gagal dimulai.");
+    if(!hidup())return;
+    const m=String(err?.message||err||""),n=String(err?.name||"");
+    hpSuaraStop(/NotAllowed|Permission|Security/i.test(n)||/denied|ditolak/i.test(m)||(n==="TnyWaktu"&&m==="izin")?tnyPesanIzin()
+      :/NotFound|NotReadable|Overconstrained/i.test(n)?"Mikrofon tidak ditemukan atau sedang dipakai aplikasi lain. Tutup aplikasi lain yang memakai mikrofon, lalu coba lagi."
+      :n==="TnyWaktu"?"Tanya suara gagal dimulai (tahap "+m+" terlalu lama). Periksa internet, lalu coba lagi."
+      :m.slice(0,300)||"Tanya suara gagal dimulai.");
   }
+}
+// Gelombang: bergerak hanya bila ada suara (mikrofon saat mendengarkan, suara bot saat menjawab). Tinggi batang diatur
+// langsung (bukan menggambar ulang panel) supaya tombol Selesai tidak ikut terganti saat ditekan.
+let tnyLvMic=0;
+function tnyGelombang(){
+  const s=sua;if(!s)return;s.raf=requestAnimationFrame(tnyGelombang);
+  let lv=0;
+  if(s.ana){const b=s.tb||(s.tb=new Float32Array(s.ana.fftSize));s.ana.getFloatTimeDomainData(b);let q=0;for(let i=0;i<b.length;i++)q+=b[i]*b[i];lv=Math.sqrt(q/b.length);}
+  if(s.st==="dengar")lv=Math.max(lv,tnyLvMic);
+  const bars=document.querySelectorAll(".htnw i"),k=Math.min(1,Math.max(0,(lv-.012)*9)),t=performance.now()/120;
+  bars.forEach((el,i)=>{el.style.height=(k?4+k*16*(.55+.45*Math.abs(Math.sin(t+i*1.3))):4)+"px";});
 }
 function tnyPesan(d){
   if(!sua)return;
   if(d.setupComplete){
-    sua.st="dengar";
+    sua.st="dengar";sua.siap=true;clearTimeout(sua.tunggu);
     const src=sua.cin.createMediaStreamSource(sua.stream),rek=new AudioWorkletNode(sua.cin,"tny-rekam");sua.rek=rek;
-    rek.port.onmessage=e=>{if(sua?.ws?.readyState===1)sua.ws.send(JSON.stringify({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:tnyKeB64(e.data)}}}));};
-    src.connect(rek);sua.src=src;hpTanyaGambar();return;
+    rek.port.onmessage=e=>{const f=e.data;let q=0;for(let i=0;i<f.length;i++)q+=f[i]*f[i];tnyLvMic=Math.sqrt(q/f.length);
+      if(sua?.ws?.readyState===1)sua.ws.send(JSON.stringify({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:tnyKeB64(f)}}}));};
+    src.connect(rek);sua.src=src;hpTanyaGambar();if(!sua.raf)tnyGelombang();return;
   }
   if(d.goAway){hpSuaraStop("Sesi suara diakhiri Google. Ketuk mikrofon untuk mulai lagi.");return;}
   const c=d.serverContent;if(!c)return;
@@ -1974,7 +2007,7 @@ function tnyPesan(d){
 }
 function hpSuaraStop(pesan){
   const s=sua;sua=null;if(!s)return;
-  clearTimeout(s.batas);
+  clearTimeout(s.batas);clearTimeout(s.tunggu);cancelAnimationFrame(s.raf);tnyLvMic=0;
   try{s.src?.disconnect();s.rek?.disconnect();}catch{}
   try{s.stream?.getTracks().forEach(t=>t.stop());}catch{}
   try{if(s.ws&&s.ws.readyState<2)s.ws.close(1000);}catch{}
@@ -1986,7 +2019,9 @@ function hpSuaraStop(pesan){
 }
 // Panel ditutup atau halaman disembunyikan: hentikan mikrofon.
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&sua)hpSuaraStop("");});
-const TNY_STATUS={sambung:"Menyambung…",dengar:"Mendengarkan. Silakan bicara.",bicara:"Tanya CEDC menjawab…"};
+const TNY_STATUS={izin:"Meminta izin mikrofon…",token:"Menyiapkan…",sambung:"Menyambung…",dengar:"Mendengarkan. Silakan bicara.",bicara:"Tanya CEDC menjawab…"};
+// Selesai bereaksi saat jari menyentuh (bukan menunggu click), supaya tidak hilang bila panel tergambar ulang di tengah ketukan.
+document.addEventListener("pointerdown",e=>{if(sua&&e.target.closest?.('[data-hact="suara-stop"]')){e.preventDefault();hpSuaraStop("");}},true);
 
 // ===== 12_mulai.js
 // Mulai: pendengar umum (laci, pencarian HP, filter unit, formulir) dan pemuatan sesi.
