@@ -104,7 +104,29 @@
         method:S("COUNT = jumlah kegiatan terlaksana; SUM = angka dicatat tiap lapor kegiatan lalu ditotal; MANUAL = diisi langsung di laporan bulanan; STAGE = tahap capaian",{enum:METODE}),
         definition:S("Definisi atau aturan hitung, singkat")},required:["name","method"]}}},
       required:["name"]}};
-  const ALAT=[ALAT_KEGIATAN,ALAT_PROGRAM];
+  // 18 Des 2026 (permintaan Ilman): bot juga menyiapkan perubahan kegiatan yang sudah ada, pembatalan, lapor hasil kegiatan,
+  // dan isi laporan program bulanan. Semua hanya MEMBUKA formulir yang sudah ada di aplikasi dalam keadaan terisi; PIC menekan
+  // Simpan / Ya, batalkan sendiri. Kegiatan dirujuk dengan kode "ref" dari DATA (8 karakter awal ID kegiatan).
+  const REF=S("Kode ref kegiatan dari DATA (kolom ref, 8 karakter)");
+  const ALAT_UBAH={name:"ubah_kegiatan",
+    description:"Membuka formulir ubah kegiatan yang SUDAH ADA dengan perubahan yang disepakati (judul, tanggal, jam, tempat, unit tamu, catatan). Isi hanya yang berubah. Tidak menyimpan; PIC menekan Simpan perubahan sendiri.",
+    parameters:{type:"OBJECT",properties:{ref:REF,title:S("Judul baru"),day:S("Tanggal baru YYYY-MM-DD"),start:S("Jam mulai baru HH:MM"),end:S("Jam selesai baru HH:MM"),
+      location:S("Tempat baru"),guests:{type:"ARRAY",items:S("Kode unit",{enum:Object.keys(UNIT_KODE_OBJ)}),description:"Daftar LENGKAP unit tamu setelah diubah"},notes:S("Catatan baru")},required:["ref"]}};
+  const ALAT_BATAL={name:"batalkan_kegiatan",
+    description:"Membuka konfirmasi pembatalan kegiatan yang sudah terbit. Tidak membatalkan; PIC menekan Ya, batalkan sendiri.",
+    parameters:{type:"OBJECT",properties:{ref:REF},required:["ref"]}};
+  const ALAT_LAPOR={name:"lapor_kegiatan",
+    description:"Membuka formulir Lapor kegiatan (status pelaksanaan, tanggal pelaksanaan, angka hasil untuk indikator SUM) dalam keadaan terisi. Hanya untuk kegiatan yang Dilaporkan ke program. Tidak menyimpan; PIC menekan Simpan hasil sendiri.",
+    parameters:{type:"OBJECT",properties:{ref:REF,status:S("done = terlaksana, cancelled = batal, scheduled = belum",{enum:["done","cancelled","scheduled"]}),
+      actual:S("Tanggal pelaksanaan YYYY-MM-DD (bila terlaksana)"),
+      hasil:{type:"ARRAY",description:"Angka hasil per indikator SUM program",items:{type:"OBJECT",properties:{indikator:S("ID atau nama indikator"),nilai:{type:"NUMBER",description:"Angka hasil"}},required:["indikator","nilai"]}}},required:["ref"]}};
+  const ALAT_LAPORAN={name:"isi_laporan_program",
+    description:"Membuka formulir laporan program bulanan dalam keadaan terisi (target, realisasi untuk indikator MANUAL, tahap untuk STAGE, catatan). Realisasi COUNT/SUM otomatis dari kegiatan, jangan diisi. Tidak menyimpan; PIC menekan Simpan laporan sendiri.",
+    parameters:{type:"OBJECT",properties:{program:S("Kode program"),bulan:S("Bulan laporan YYYY-MM"),
+      nilai:{type:"ARRAY",description:"Isian per indikator",items:{type:"OBJECT",properties:{indikator:S("ID atau nama indikator"),target:{type:"NUMBER",description:"Target bulan ini"},
+        realisasi:{type:"NUMBER",description:"Realisasi (hanya indikator MANUAL)"},tahap:S("Tahap aktual (hanya indikator STAGE)")},required:["indikator"]}},
+      catatan:S("Catatan bulan ini (opsional)")},required:["program"]}};
+  const ALAT=[ALAT_KEGIATAN,ALAT_PROGRAM,ALAT_UBAH,ALAT_BATAL,ALAT_LAPOR,ALAT_LAPORAN];
   // Longgar: "9", "9.30", "09:30:00", "pukul 13.00", "13:00 WIB" diterima (model suara kadang tidak persis HH:MM).
   const jam=t=>{const m=/(\d{1,2})(?:[:.](\d{2}))?(?::\d{2})?/.exec(String(t||"").trim());if(!m)return "";const h=+m[1],n=+(m[2]||0);return h<24&&n<60?String(h).padStart(2,"0")+":"+String(n).padStart(2,"0"):"";};
   // Tanggal: YYYY-MM-DD di mana saja dalam teks, atau D/M/YYYY (D-M-YYYY). Tanggal yang tidak ada (31 Feb) ditolak.
@@ -130,10 +152,45 @@
       method:METODE.includes(String(x.method||"").toUpperCase())?String(x.method).toUpperCase():"MANUAL",definition:saring(x.definition).slice(0,350)}:null).filter(x=>x&&x.name).slice(0,8);
     return {name,goal:saring(a.goal).slice(0,500),jadwal:{mode:jadwal,bulan:jadwal==="months"?bulan:[]},inds};
   };
+  const ref=x=>{const m=/[0-9a-z][0-9a-z-]{3,}/i.exec(String(x||""));return m?m[0].toLowerCase().slice(0,12):"";};
+  const angka=x=>{if(x===null||x===undefined||x==="")return null;const n=Number(String(x).replace(",","."));return isFinite(n)&&n>=0?n:null;};
+  const bulanIso=x=>{const m=/(\d{4})-(\d{1,2})/.exec(String(x||""));return m&&+m[2]>=1&&+m[2]<=12?m[1]+"-"+String(+m[2]).padStart(2,"0"):"";};
+  const drafUbah=a=>{
+    if(!a||typeof a!=="object"||!ref(a.ref))return null;
+    const d={ref:ref(a.ref)};
+    if(saring(a.title))d.title=saring(a.title).slice(0,100);
+    if(tanggal(a.day))d.day=tanggal(a.day);
+    if(jam(a.start))d.start=jam(a.start);
+    if(jam(a.end))d.end=jam(a.end);
+    if(a.location!=null&&saring(a.location))d.location=saring(a.location).slice(0,150);
+    if(Array.isArray(a.guests))d.guests=[...new Set(a.guests.map(x=>String(x).toUpperCase().trim()).filter(x=>UNIT_KODE_OBJ[x]))];
+    if(a.notes!=null&&saring(a.notes))d.notes=saring(a.notes).slice(0,1000);
+    return Object.keys(d).length>1?d:null;
+  };
+  const drafBatal=a=>a&&ref(a.ref)?{ref:ref(a.ref)}:null;
+  const drafLapor=a=>{
+    if(!a||typeof a!=="object"||!ref(a.ref))return null;
+    const status=["done","cancelled","scheduled"].includes(a.status)?a.status:"done";
+    const hasil=(Array.isArray(a.hasil)?a.hasil:[]).map(x=>x&&typeof x==="object"?{indikator:saring(x.indikator).slice(0,90),nilai:angka(x.nilai)}:null).filter(x=>x&&x.indikator&&x.nilai!==null).slice(0,12);
+    return {ref:ref(a.ref),status,actual:status==="done"?tanggal(a.actual):"",hasil};
+  };
+  const drafLaporan=a=>{
+    if(!a||typeof a!=="object")return null;
+    const program=saring(a.program).slice(0,110);if(!program)return null;
+    const nilai=(Array.isArray(a.nilai)?a.nilai:[]).map(x=>x&&typeof x==="object"?{indikator:saring(x.indikator).slice(0,90),target:angka(x.target),realisasi:angka(x.realisasi),tahap:saring(x.tahap).slice(0,180)}:null)
+      .filter(x=>x&&x.indikator&&(x.target!==null||x.realisasi!==null||x.tahap)).slice(0,12);
+    return {program,bulan:bulanIso(a.bulan),nilai,catatan:saring(a.catatan).slice(0,1000)};
+  };
   // Apa yang kurang dari panggilan alat yang ditolak (dikirim balik ke model agar bertanya lagi, dan ditampilkan ke PIC).
-  const kurang=f=>{const a=(f&&f.args)||{};if(f&&f.name==="siapkan_program")return saring(a.name)?"":"nama program";
+  const kurang=f=>{const a=(f&&f.args)||{},n=f&&f.name;if(n==="siapkan_program")return saring(a.name)?"":"nama program";
+    if(n==="ubah_kegiatan")return !ref(a.ref)?"kode ref kegiatan":drafUbah(a)?"":"apa yang diubah";
+    if(n==="batalkan_kegiatan"||n==="lapor_kegiatan")return ref(a.ref)?"":"kode ref kegiatan";
+    if(n==="isi_laporan_program")return saring(a.program)?"":"kode program";
     return [!saring(a.title)&&"judul",!tanggal(a.day)&&"tanggal (YYYY-MM-DD)",!jam(a.start)&&"jam mulai"].filter(Boolean).join(", ");};
-  const BACA={siapkan_kegiatan:["kegiatan",drafKegiatan],siapkan_program:["program",drafProgram]};
+  const BACA={siapkan_kegiatan:["kegiatan",drafKegiatan],siapkan_program:["program",drafProgram],ubah_kegiatan:["ubah",drafUbah],
+    batalkan_kegiatan:["batal",drafBatal],lapor_kegiatan:["lapor",drafLapor],isi_laporan_program:["laporan",drafLaporan]};
+  const JENIS=["kegiatan","program","ubah","batal","lapor","laporan"];
+  const TOMBOL={kegiatan:"Buka formulir kegiatan",program:"Buka formulir program",ubah:"Buka formulir ubah kegiatan",batal:"Buka konfirmasi batal",lapor:"Buka formulir lapor kegiatan",laporan:"Buka laporan program"};
   // Satu panggilan alat (dari generateContent atau Live API) -> {jenis, draf} atau null.
   const bacaPanggilan=f=>{const b=f&&BACA[f.name];if(!b)return null;const d=b[1](f.args);return d?{jenis:b[0],draf:d}:null;};
   // Ambil panggilan alat pertama yang layak dari jawaban generateContent (bila ada).
@@ -145,12 +202,16 @@
   const NAMA_METODE={COUNT:"hitung kegiatan",SUM:"jumlah hasil kegiatan",MANUAL:"isi manual",STAGE:"tahap"};
   const pesanDraf=r=>{
     const d=r.draf;
+    if(r.jenis==="ubah")return "Formulir **ubah kegiatan** sudah saya buka dengan perubahan: "+["title","day","start","end","location","guests","notes"].filter(k=>d[k]!==undefined).map(k=>({title:"judul",day:"tanggal",start:"jam mulai",end:"jam selesai",location:"tempat",guests:"unit tamu",notes:"catatan"})[k]).join(", ")+". Periksa dulu, lalu tekan **Simpan perubahan**. Bila jadwal atau tamu berubah, PIC unit diundang menerima pembaruan.";
+    if(r.jenis==="batal")return "Konfirmasi **pembatalan** sudah saya buka. Bila benar, tekan **Ya, batalkan**. Acara di Master Agenda ikut dibatalkan.";
+    if(r.jenis==="lapor")return "Formulir **Lapor kegiatan** sudah saya isi: status "+({done:"terlaksana",cancelled:"batal",scheduled:"belum terlaksana"})[d.status]+(d.actual?" pada "+d.actual:"")+(d.hasil.length?", hasil "+d.hasil.map(x=>x.indikator+" "+x.nilai).join("; "):"")+". Periksa dulu, lalu tekan **Simpan hasil**.";
+    if(r.jenis==="laporan")return "Formulir **laporan program** "+d.program+(d.bulan?" bulan "+d.bulan:"")+" sudah saya buka"+(d.nilai.length?" dan isi "+d.nilai.length+" indikator":"")+". Periksa dulu, lalu tekan **Simpan laporan**.";
     if(r.jenis==="program")return "Formulir **Program baru** sudah saya isi: "+d.name+(d.inds.length?", dengan "+d.inds.length+" indikator ("+d.inds.map(x=>x.name+": "+NAMA_METODE[x.method]).join("; ")+")":", belum ada indikator")+". Periksa dulu, lalu tekan **Simpan**.";
     return "Formulir **Buat kegiatan** sudah saya isi: "+d.title+", "+HARI[new Date(d.day+"T00:00:00Z").getUTCDay()]+" "+d.day+" pukul "+d.start+"–"+d.end+
       (d.guests.length?", mengundang "+d.guests.join(", "):"")+(d.program?", program "+d.program:", agenda saja")+". Periksa dulu, lalu tekan **Terbitkan**.";
   };
 
-  return {saring,tanggal,jam,kurang,ALAT,ALAT_KEGIATAN,ALAT_PROGRAM,drafKegiatan,drafProgram,bacaPanggilan,bacaAlat,pesanDraf};
+  return {saring,tanggal,jam,ref,kurang,ALAT,ALAT_KEGIATAN,ALAT_PROGRAM,JENIS,TOMBOL,drafKegiatan,drafProgram,drafUbah,drafBatal,drafLapor,drafLaporan,bacaPanggilan,bacaAlat,pesanDraf};
 });
 
 (()=>{
@@ -1337,7 +1398,7 @@ function hpNewDraft(x){
 const hpFl=(label,inner,cls="")=>'<label class="fl '+cls+'"><span class="lb">'+label+'</span>'+inner+'</label>';
 function hpBentrokHtml(){
   const f=hdraft;if(!/^\d{4}-\d{2}-\d{2}$/.test(f.day)||!f.start||!f.end||f.end<=f.start)return "";
-  const b=HPL.bentrok(pubAll(),f.day,f.start,f.end);if(!b.length)return "";
+  const b=HPL.bentrok(pubAll().filter(x=>x.id!==f.editId),f.day,f.start,f.end);if(!b.length)return "";
   const x=b[0];return '<div class="hwarn">'+J.warn+'<span><b>Bentrok '+x.menit+' menit</b> dengan '+esc(x.a.title)+' ('+x.a.unit+')'+(b.length>1?' dan '+(b.length-1)+' kegiatan lain':'')+'. Tetap bisa diterbitkan.</span></div>';
 }
 function hpBuat(){
@@ -1346,7 +1407,7 @@ function hpBuat(){
   const tamu=tamuDari(unit),semua=tamu.every(u=>f.guests.includes(u));
   const guests=tamu.map(u=>{const on=f.guests.includes(u);return '<button type="button" class="hchip g'+(on?" on":"")+'" data-hguest="'+u+'" aria-pressed="'+on+'" title="'+UNAME[u]+'">'+hpDot(cv(u))+u+'</button>';}).join("")+'<button type="button" class="hchip g all'+(semua?" on":"")+'" data-hguest="*" aria-pressed="'+semua+'">'+(semua?"Batalkan semua":"Undang semua unit")+'</button>';
   const p=prg(f.program);
-  let b='<div class="hctx">'+hpDot(cv(unit))+hpU(unit)+'<span> · Kegiatan baru</span><button type="button" class="hib x" data-hclose aria-label="Tutup">'+J.x+'</button></div><form id="hpForm" data-hform="buat" autocomplete="off">';
+  let b='<div class="hctx">'+hpDot(cv(unit))+hpU(unit)+'<span> · '+(f.editId?"Ubah kegiatan":"Kegiatan baru")+'</span><button type="button" class="hib x" data-hclose aria-label="Tutup">'+J.x+'</button></div><form id="hpForm" data-hform="buat" autocomplete="off">';
   b+=hpFl("Judul kegiatan",'<input name="title" maxlength="100" required value="'+esc(f.title)+'" placeholder="Misalnya Sosialisasi Job Fair">',"big");
   b+='<div class="hrow2">'+hpFl("Tanggal",'<span class="v" data-hshow="day">'+esc(f.day?fShort(f.day)+" "+f.day.slice(0,4):"Pilih")+'</span><input class="ov" type="date" name="day" required value="'+esc(f.day)+'" aria-label="Tanggal">')+
     '<div class="fl"><span class="lb">Waktu (WIB)</span><span class="tv"><label><span class="v" data-hshow="start">'+hm(f.start)+'</span><input class="ov" type="time" name="start" step="900" required value="'+esc(f.start)+'" aria-label="Jam mulai"></label>–<label><span class="v" data-hshow="end">'+hm(f.end)+'</span><input class="ov" type="time" name="end" step="900" required value="'+esc(f.end)+'" aria-label="Jam selesai"></label></span></div></div>';
@@ -1354,12 +1415,13 @@ function hpBuat(){
   b+=hpFl("Lokasi (opsional)",'<input name="location" maxlength="150" value="'+esc(f.location)+'" placeholder="Tambah lokasi">');
   b+='<div id="hpBentrok">'+hpBentrokHtml()+'</div>';
   b+='<div class="hlbl">Unit tamu diundang</div><div class="hchips wrap">'+guests+'</div><p class="hhint" id="hpGuestHint">'+(f.guests.length?"PIC "+esc(f.guests.join(", "))+" menerima email undangan saat terbit.":"Tidak ada unit yang diundang.")+'</p>';
-  b+='<label class="htog"><span>Buat tautan Google Meet</span><input type="checkbox" name="wantMeet"'+(f.wantMeet?" checked":"")+'><i aria-hidden="true"></i></label>';
-  b+='<div class="hlbl">Masuk laporan program?</div><div class="seg2"><button type="button" data-hlaporseg="1" aria-pressed="'+f.lapor+'">'+(f.lapor?J.ok:"")+'Dilaporkan</button><button type="button" data-hlaporseg="0" aria-pressed="'+!f.lapor+'">'+(!f.lapor?J.ok:"")+'Agenda saja</button></div>';
-  if(f.lapor)b+='<button type="button" class="fl pick" data-hact="pilih"><span class="lb">Program</span><span class="v'+(p?"":" ph")+'">'+esc(p?p.name:"Pilih program (bisa nanti)")+'</span>'+J.chd+'</button>';
+  if(!f.editId)b+='<label class="htog"><span>Buat tautan Google Meet</span><input type="checkbox" name="wantMeet"'+(f.wantMeet?" checked":"")+'><i aria-hidden="true"></i></label>';
+  if(!f.editId)b+='<div class="hlbl">Masuk laporan program?</div><div class="seg2"><button type="button" data-hlaporseg="1" aria-pressed="'+f.lapor+'">'+(f.lapor?J.ok:"")+'Dilaporkan</button><button type="button" data-hlaporseg="0" aria-pressed="'+!f.lapor+'">'+(!f.lapor?J.ok:"")+'Agenda saja</button></div>';
+  if(f.lapor&&!f.editId)b+='<button type="button" class="fl pick" data-hact="pilih"><span class="lb">Program</span><span class="v'+(p?"":" ph")+'">'+esc(p?p.name:"Pilih program (bisa nanti)")+'</span>'+J.chd+'</button>';
   b+=hpFl("Catatan (opsional)",'<textarea name="notes" maxlength="1000" rows="2" placeholder="Tulis catatan singkat">'+esc(f.notes)+'</textarea>');
   b+='</form>';
-  return {body:b,foot:hpBig(f.guests.length?"Terbitkan dan undang":"Terbitkan",'data-hsubmit="buat"')};
+  if(f.editId)b+='<p class="hhint">'+J.info+'Perubahan jadwal, tempat, atau tamu ikut diperbarui di Master Agenda; PIC unit yang diundang menerima pembaruan.</p>';
+  return {body:b,foot:hpBig(f.editId?"Simpan perubahan":f.guests.length?"Terbitkan dan undang":"Terbitkan",'data-hsubmit="buat"')};
 }
 function hpBuatSync(form){
   const d=new FormData(form);
@@ -1390,11 +1452,21 @@ async function hpPublish(){
   const f={...hdraft};
   if(!f.title.trim())throw new Error("Isi judul kegiatan.");
   if(f.end<=f.start)throw new Error("Jam selesai harus setelah jam mulai (WIB).");
+  if(f.editId)return hpSimpanUbah(f);
   const a=await publishNew(f);
   hdraft={};
   hpBack(hs.st.length,()=>{hpGo({s:"agenda",v:hs.v==="bulan"?"hari":hs.v,d:a.day});});
   if(a.meet==="pending")finishLater(a);
   else snack(live?"Agenda terbit di Master Agenda CEDC UNPRI."+(a.guests.length?" Undangan email dikirim ke PIC unit.":""):"Simulasi: agenda terbit.");
+}
+// 18 Des: simpan perubahan kegiatan yang sudah ada (dibuka Tanya CEDC lewat alat ubah_kegiatan). Master Agenda ikut diperbarui server.
+async function hpSimpanUbah(f){
+  const a=act(f.editId);if(!related(a)||a.status!=="scheduled")throw new Error("Kegiatan ini tidak bisa diubah dari akun atau unit ini.");
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(f.day))throw new Error("Pilih tanggal kegiatan.");
+  const baru={...a,title:f.title.trim().slice(0,120),day:f.day,start:f.start,end:f.end,location:f.location.trim().slice(0,150),notes:f.notes.trim().slice(0,1000),guests:f.guests.filter(u=>tamuDari(a.unit).includes(u))};
+  await persist("activity",baru);Object.assign(a,baru);save();hdraft={};
+  hpBack(hs.st.length,()=>{hpGo({s:"agenda",v:hs.v==="bulan"?"hari":hs.v,d:a.day});});
+  snack(live?"Perubahan tersimpan. Master Agenda diperbarui.":"Simulasi: perubahan tersimpan.");
 }
 
 // ===== hp/05_laporan.js
@@ -1983,7 +2055,7 @@ function hpTanya(){
   let b='<div class="htnh"><span class="ic">'+J.tanya+'</span><span><b>Tanya CEDC</b><small>Tanya, atau minta dibantu membuat kegiatan dan program</small></span><button type="button" class="hib x" data-hclose aria-label="Tutup">'+J.x+'</button></div>';
   b+='<div class="htnl" aria-live="polite">';
   if(!tny.m.length)b+='<p class="htnb bot"><span>Halo. Tanyakan apa saja tentang portal CEDC, misalnya:</span></p><div class="htnc">'+TNY_CONTOH.map(q=>'<button type="button" class="hchip" data-hact="tanya-contoh" data-q="'+esc(q)+'">'+esc(q)+'</button>').join("")+'</div>';
-  b+=tny.m.map((x,i)=>x.r==="u"?'<div class="htnb me"><span>'+esc(x.t)+'</span></div>':'<div class="htnb bot'+(x.e?" err":"")+(x.c?" cad":"")+'"><span>'+tnyFormat(x.t)+(x.d?'<button type="button" class="hchip htnk" data-hact="tanya-draf" data-i="'+i+'">'+(x.j==="program"?"Buka formulir program":"Buka formulir kegiatan")+'</button>':'')+'</span></div>').join("");
+  b+=tny.m.map((x,i)=>x.r==="u"?'<div class="htnb me"><span>'+esc(x.t)+'</span></div>':'<div class="htnb bot'+(x.e?" err":"")+(x.c?" cad":"")+'"><span>'+tnyFormat(x.t)+(x.d?'<button type="button" class="hchip htnk" data-hact="tanya-draf" data-i="'+i+'">'+((globalThis.CEDC_BOT_KEGIATAN?.TOMBOL||{})[x.j]||"Buka formulir")+'</button>':'')+'</span></div>').join("");
   if(tny.sibuk)b+='<div class="htnb bot"><span class="htnd" aria-label="Menyiapkan jawaban"><i></i><i></i><i></i></span></div>';
   b+='</div>';
   const mic=typeof tnySuaraBisa==="function"&&tnySuaraBisa()?'<button type="button" class="hib htnm" data-hact="suara" aria-label="Tanya dengan suara"'+(tny.sibuk?" disabled":"")+'>'+J.mic+'</button>':'';
@@ -2004,7 +2076,7 @@ async function hpTanyaKirim(q){
   if(sua)return;tny.m.push({r:"u",t:q});tny.sibuk=true;hpTanyaGambar();
   let buka=null;
   try{const r=await CEDCPilot.bridge(google,"botTanya",{q,riwayat});const x={r:"b",t:String(r?.jawab||"Tidak ada jawaban."),c:!!r?.cadangan};
-    if(r?.draf&&(r.jenis==="kegiatan"||r.jenis==="program")){x.d=r.draf;x.j=r.jenis;buka=x;}
+    if(r?.draf&&(globalThis.CEDC_BOT_KEGIATAN?.JENIS||[]).includes(r.jenis)){x.d=r.draf;x.j=r.jenis;buka=x;}
     tny.m.push(x);if(typeof r?.sisa==="number")tny.sisa=r.sisa;}
   catch(e){tny.m.push({r:"b",t:String(e?.message||e||"Tanya CEDC gagal tersambung.").slice(0,300),e:true});}
   finally{tny.sibuk=false;hpTanyaGambar();}
@@ -2016,7 +2088,8 @@ function tnyCariProgram(q){q=String(q||"").trim();if(!q)return null;const f=s=>S
   return programs().find(p=>p.id.toUpperCase()===q.toUpperCase())||programs().find(p=>f(p.name)===f(q))||null;}
 function tnyBukaDraf(jenis,d){
   if(!d)return;
-  if(!owned()){tny.m.push({r:"b",t:"Hanya PIC unit yang bisa membuat kegiatan atau program. Akun ini hanya bisa melihat.",e:true});hpTanyaGambar();return;}
+  if(!owned()){tny.m.push({r:"b",t:"Hanya PIC unit yang bisa membuat atau mengubah kegiatan dan program. Akun ini hanya bisa melihat.",e:true});hpTanyaGambar();return;}
+  if(TNY_LANJUT[jenis]){const c=tnyPeriksa(jenis,d);if(c.galat){tny.m.push({r:"b",t:c.galat,e:true});hpTanyaGambar();return;}tnyPindahUnit(c.unit);TNY_LANJUT[jenis](d,c);return;}
   if(jenis==="program"){
     pdraft={name:d.name||"",goal:d.goal||"",inds:(d.inds||[]).map(x=>({name:x.name||"",measure:x.measure||"",method:HPMETHOD[x.method]?x.method:"MANUAL",definition:x.definition||""})),
       open:-1,hint:d.name||"",jadwal:{mode:d.jadwal?.mode||"activity",bulan:d.jadwal?.bulan||[]}};
@@ -2033,6 +2106,55 @@ function tnyBukaDraf(jenis,d){
 // Web: tombol "Tanya CEDC" di bilah atas menggantikan ikon Bantuan (Bantuan singkat tetap ada di laci dan lembar akun).
 function hpTanyaBar(){if(typeof sua!=="undefined"&&sua&&hpTop()?.o!=="tanya")hpSuaraStop("");const a=hpTanyaAda(),t=$("#tanyaBtn"),h=$("#helpBtn");if(t)t.hidden=!a;if(h)h.hidden=a;}
 $("#tanyaBtn")?.addEventListener("click",()=>{if(!hpMode)return;hpNest=false;hpOpen("tanya");});
+
+// 18 Des: kegiatan yang sudah ada (ubah, batal, lapor) dan laporan program bulanan. Bot merujuk kegiatan dengan ref (8 karakter
+// awal ID). tnyPeriksa dipakai juga oleh Tanya suara SEBELUM menjawab Google, agar bot tidak mengaku formulir terbuka padahal gagal.
+function tnyCariKegiatan(ref){ref=String(ref||"").toLowerCase();return ref.length>=4?db.activities.find(a=>String(a.id).toLowerCase().startsWith(ref))||null:null;}
+function tnyBolehUnit(u){return u===unit||[...unitSel.options].some(o=>o.value===u);}
+function tnyPindahUnit(u){if(u&&u!==unit){unitSel.value=u;unit=u;active="";hpRender();}}
+const tnyCocok=(xs,q)=>{const f=s=>String(s||"").toLowerCase().replace(/\s+/g," ").trim(),k=f(q);return xs.find(i=>f(i.id)===k)||xs.find(i=>f(i.name)===k)||xs.find(i=>f(i.name).includes(k)||k.includes(f(i.name)))||null;};
+function tnyPeriksa(jenis,d){
+  if(!owned())return {galat:"Akun ini hanya bisa melihat; mengubah kegiatan atau laporan hanya untuk PIC unit."};
+  if(jenis==="laporan"){
+    const q=String(d.program||"").trim(),p=tnyCariProgram(q)||db.programs.find(x=>x.id.toUpperCase()===q.toUpperCase()&&x.status!=="archived")||tnyCocok(db.programs.filter(x=>tnyBolehUnit(x.unit)),q);
+    if(!p)return {galat:"Program \""+q.slice(0,110)+"\" tidak ditemukan. Sebutkan kode programnya, misalnya "+(programs()[0]?.id||"CARU-P01")+"."};
+    if(!tnyBolehUnit(p.unit))return {galat:"Program "+p.id+" milik unit "+p.unit+"; akun ini tidak bisa mengisi laporannya."};
+    return {p,unit:p.unit};
+  }
+  const a=tnyCariKegiatan(d.ref);
+  if(!a)return {galat:"Kegiatan dengan kode "+String(d.ref||"").slice(0,12)+" tidak ditemukan. Sebutkan judul dan tanggalnya agar bisa dicari lagi."};
+  if(!tnyBolehUnit(a.unit))return {galat:"Kegiatan \""+a.title+"\" milik unit "+a.unit+"; akun ini tidak bisa mengubahnya."};
+  if(a.status==="cancelled")return {galat:"Kegiatan \""+a.title+"\" sudah dibatalkan."};
+  if((jenis==="ubah"||jenis==="batal")&&(a.status!=="scheduled"||a.kind==="draft"||!a.published))return {galat:"Kegiatan \""+a.title+"\" "+(a.status==="done"?"sudah terlaksana":"belum terbit")+", jadi tidak bisa "+(jenis==="ubah"?"diubah":"dibatalkan")+" dari sini."};
+  if(jenis==="lapor"&&(a.kind!=="report"||!a.program))return {galat:"Kegiatan \""+a.title+"\" masih Agenda saja (tidak masuk laporan program). Hubungkan dulu ke program di detail kegiatan, lalu lapor hasilnya."};
+  return {a,unit:a.unit};
+}
+const TNY_LANJUT={
+  ubah:(d,{a})=>{
+    const start=d.start||a.start,dur=Math.max(mins(a.end)-mins(a.start),15),end=d.end||(d.start?tstr(Math.min(mins(start)+dur,23*60+45)):a.end);
+    hdraft={editId:a.id,title:d.title||a.title,day:d.day||a.day,start,end,location:d.location??a.location??"",notes:d.notes??a.notes??"",
+      guests:(d.guests||a.guests||[]).filter(u=>tamuDari(a.unit).includes(u)),wantMeet:false,lapor:false,program:""};
+    hpOpen("buat",null,true);
+  },
+  batal:(d,{a})=>hpOpen("detail",{id:a.id,cancel:true},true),
+  lapor:(d,{a})=>{
+    const p=prg(a.program),sums=(p?.indicators||[]).filter(i=>i.method==="SUM"),vals={},lewat=[];
+    (d.hasil||[]).forEach(h=>{const i=tnyCocok(sums,h.indikator);if(i)vals[i.id]=String(h.nilai);else lewat.push(h.indikator);});
+    if(lewat.length)tny.m.push({r:"b",t:"Indikator "+lewat.join(", ")+" tidak ada di program "+(p?.name||"")+" (atau bukan angka hasil kegiatan), jadi tidak diisi."});
+    hpOpen("lapor",{id:a.id,status:d.status||"done",actual:d.actual||"",vals},true);
+  },
+  laporan:(d,{p})=>{
+    const mo=/^\d{4}-\d{2}$/.test(d.bulan||"")?d.bulan:hs.m;
+    hpOpen("lengkapi",{id:p.id,m:mo},true);
+    const f=$("#hpRep");if(!f)return;const lewat=[];
+    const isi=(n,v)=>{const el=f.querySelector('[name="'+CSS.escape(n)+'"]');if(!el||el.readOnly||v===null||v===undefined||v==="")return false;el.value=String(v);return true;};
+    (d.nilai||[]).forEach(x=>{const i=tnyCocok(p.indicators,x.indikator);if(!i){lewat.push(x.indikator);return;}
+      isi("target-"+i.id,x.target);if(i.method==="MANUAL")isi("actual-"+i.id,x.realisasi);if(i.method==="STAGE")isi("stage-"+i.id,x.tahap);});
+    if(d.catatan)isi("notes",d.catatan);
+    hpRepSync(f);
+    if(lewat.length)tny.m.push({r:"b",t:"Indikator "+lewat.join(", ")+" tidak ada di program "+p.name+", jadi tidak diisi."});
+  }
+};
 
 // ===== hp/12b_suara.js
 // Tanya CEDC suara (Gemini 4 Live). (c) CEDC UNPRI. Tahap 3 rancangan 14 Des 2026, dibangun 16 Des.
@@ -2124,11 +2246,15 @@ function tnyPesan(d){
   // Bot memanggil alat (siapkan_kegiatan / siapkan_program): jawab ke Google, akhiri sesi suara, buka formulir terisi.
   if(d.toolCall){
     const fc=d.toolCall.functionCalls||[],K=globalThis.CEDC_BOT_KEGIATAN;let hasil=null;
-    const jawab=fc.map(f=>{const h=K&&K.bacaPanggilan(f);if(h&&!hasil)hasil=h;
+    let galat="";
+    const jawab=fc.map(f=>{const h=K&&K.bacaPanggilan(f),c=h&&TNY_LANJUT[h.jenis]?tnyPeriksa(h.jenis,h.draf):null;
+      if(c&&c.galat){galat=galat||c.galat;return {id:f.id,name:f.name,response:{error:c.galat+" Sampaikan ke PIC."}};}
+      if(h&&!hasil)hasil=h;
       return {id:f.id,name:f.name,response:h?{output:"Formulir sudah terbuka di layar PIC untuk diperiksa. Sesi suara berakhir."}
         :{error:"Formulir belum bisa diisi, yang kurang atau tidak terbaca: "+((K&&K.kurang(f))||"rincian")+". Tanyakan ke PIC lalu panggil lagi."}};});
     try{sua.ws.send(JSON.stringify({toolResponse:{functionResponses:jawab}}));}catch{}
     if(hasil){tnySelesaiGiliran();tny.m.push({r:"b",t:K.pesanDraf(hasil),d:hasil.draf,j:hasil.jenis});hpSuaraStop("");tnyBukaDraf(hasil.jenis,hasil.draf);}
+    else if(galat){tnySelesaiGiliran();tny.m.push({r:"b",t:galat,e:true});tnyGambarNanti();}
     else{tnySelesaiGiliran();tny.m.push({r:"b",t:"Bot mencoba mengisi formulir, tetapi "+((K&&fc[0]&&K.kurang(fc[0]))||"rinciannya")+" belum jelas. Sebutkan lagi, misalnya \"Jumat 19 Desember pukul 10\".",e:true});tnyGambarNanti();}
     return;
   }
