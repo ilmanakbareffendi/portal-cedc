@@ -2,6 +2,11 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.6.0] - 2026-12-18
+### Added
+- Tanya CEDC bisa menyiapkan perubahan kegiatan yang sudah ada (judul, tanggal, jam, tempat, unit tamu, catatan), pembatalan, lapor hasil kegiatan, dan isi laporan program bulanan, lewat ketik maupun suara. Bot hanya membuka formulir terisi; PIC menekan **Simpan perubahan**, **Ya, batalkan**, **Simpan hasil**, atau **Simpan laporan** sendiri (butuh server 24.1.0).
+- Formulir Buat kegiatan punya mode ubah (judul "Ubah kegiatan", tombol **Simpan perubahan**); Master Agenda ikut diperbarui.
+
 ## [2.5.0] - 2026-12-17
 ### Added
 - Unit CEDC (Kepala CEDC) untuk rapat koordinasi dan rapat mingguan; akun CEDC langsung membuka unit ini (butuh server 24.0.0).
