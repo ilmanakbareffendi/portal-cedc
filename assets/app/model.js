@@ -4,8 +4,8 @@
   else root.CEDC=api;
 })(globalThis,function(){
   "use strict";
-  const units=["CARU","IRU","IIU","LAU","TEU","QAU"];
-  const label={CARU:"CARU",IRU:"Relasi Industri (IRU)",IIU:"Industry Immersion (IIU)",LAU:"Linkage and Alignment (LAU)",TEU:"Training and Entrepreneurship (TEU)",QAU:"Quality Assurance (QAU)"};
+  const units=["CARU","IRU","IIU","LAU","TEU","QAU","CEDC"];
+  const label={CARU:"CARU",IRU:"Relasi Industri (IRU)",IIU:"Industry Immersion (IIU)",LAU:"Linkage and Alignment (LAU)",TEU:"Training and Entrepreneurship (TEU)",QAU:"Quality Assurance (QAU)",CEDC:"Kepala CEDC (CEDC)"};
   const methods={COUNT:"Jumlah kegiatan terlaksana",SUM:"Jumlah nilai per kegiatan",MANUAL:"Angka manual bulanan",STAGE:"Tahap / luaran"};
   const catalogs={
     CARU:[{name:"Campus Hiring",hints:/hiring|rekrutmen/i,example:"Apakah perusahaan ini hanya membedakan pelaksanaan, atau kegiatan punya tujuan dan luaran sendiri?",defs:[["Pelaksanaan hiring","kegiatan","COUNT"],["Peserta hadir","kehadiran","SUM"]]},{name:"Konsultasi Karir",hints:/konsultasi|konseling/i,example:"Apakah ini sesi konsultasi karir atau pelatihan dengan luaran tersendiri?",defs:[["Sesi konsultasi","sesi","COUNT"],["Kehadiran dalam sesi","kehadiran","SUM"]]}],

@@ -2,6 +2,14 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.5.0] - 2026-12-17
+### Added
+- Unit CEDC (Kepala CEDC) untuk rapat koordinasi dan rapat mingguan; akun CEDC langsung membuka unit ini (butuh server 24.0.0).
+- Tombol **Undang semua unit** di formulir Buat kegiatan (HP dan web).
+### Changed
+- Tampilan baca semua unit kini berlabel "Semua unit" (dulu "CEDC") agar tidak tertukar dengan unit CEDC.
+- Saat masuk, aplikasi memakai unit pertama akun dari server kecuali PIC sudah memilih unit lain.
+
 ## [2.4.4] - 2026-12-17
 ### Fixed
 - Formulir kegiatan dari Tanya CEDC memakai tanggal dari bot apa adanya, termasuk tanggal yang sudah lewat (sebelumnya diganti hari ini).

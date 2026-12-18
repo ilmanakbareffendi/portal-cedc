@@ -11,7 +11,7 @@
  --sf:#fff;--low:#F7F5FB;--mid:#EFECF4;--hi:#E7E3EF;
  --on:#16112A;--onv:#5A5270;--ol:#8E87A0;--olv:#DCD7E6;--err:#B3261E;--errc:#FDECEA;
  --ok:#14532D;--okc:#DCF5E3;--wt:#92400E;--wtc:#FFF4DB;--lt:#991B1B;--ltc:#FEF2F2;
- --CARU:#3D107A;--IRU:#6A2BC2;--IIU:#8A2F7C;--LAU:#3949AB;--TEU:#B0306A;--QAU:#5C5470;
+ --CARU:#3D107A;--IRU:#6A2BC2;--IIU:#8A2F7C;--LAU:#3949AB;--TEU:#B0306A;--QAU:#5C5470;--CEDC:#1E2A4A;
  --e1:0 1px 2px rgba(0,0,0,.18),0 1px 3px 1px rgba(0,0,0,.08);--e3:0 4px 8px 3px rgba(0,0,0,.1),0 1px 3px rgba(0,0,0,.18);
  --ease:cubic-bezier(.2,0,0,1);--PX:48px;
  font:400 15px/1.5 "Google Sans Flex","Google Sans",Roboto,system-ui,sans-serif}
@@ -313,6 +313,7 @@ button.stat:hover .v{color:var(--p)}
 .joff li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--mid)}
 .joff li b{display:block;font-weight:500}.joff li small{display:block;font-size:12.5px;color:var(--onv)}
 @media (max-width:560px){.jdb{grid-template-columns:repeat(4,1fr)}}
+.fchip.all{font:inherit;font-size:14px;font-weight:500;color:var(--p);border-style:dashed;padding:0 14px}
 
 /* Portal Program Kerja CEDC UNPRI. (c) CEDC UNPRI. Varian C "Putih editorial". */
 /* panel detail */
@@ -633,6 +634,7 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
 .hmpg button:active{background:var(--mid)}.hmpg .on:active{background:var(--p)}
 @keyframes hpdrop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.hmp{animation:none}}
+.hchip.g.all{color:var(--p);border-style:dashed}.hchip.g.all.on{border-style:solid}
 
 /* Versi HP: pola formulir baku (kolom berlabel di dalam kotak, pilihan ungu, kartu radio, stepper). (c) CEDC UNPRI. */
 .hctx{display:flex;align-items:center;gap:8px;min-height:40px;font-size:14px;color:var(--onv);margin-bottom:6px}
