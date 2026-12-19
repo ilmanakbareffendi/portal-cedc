@@ -1452,11 +1452,12 @@ function hpMonth(d){
 }
 function hpJadwal(d){
   const list=pub().filter(a=>a.day>=d&&a.day<=add(d,30)),days=[...new Set(list.map(a=>a.day))].sort();
-  const minD=add(d,-30),past=pub().filter(a=>a.day<d&&a.day>=minD&&hpCanLapor(a)).sort((x,y)=>(y.day+y.start).localeCompare(x.day+x.start));
-  const pastDays=[...new Set(past.map(a=>a.day))].sort((x,y)=>y.localeCompare(x));
-  const fold=past.length?'<details class="hfold"><summary>Sudah lewat, belum dilaporkan ('+past.length+')</summary><div class="hfold-b">'+pastDays.map(x=>{
-    const items=onDay(past,x),late=HPL.dayDiff(x,today());
-    return hpSec(fShort(x)+(late>0?" · lewat "+late+" hari":""),items.length+" kegiatan")+hpDayList(x,items,{noNow:true});
+  const minD=add(d,-30),past=pub().filter(a=>a.day<d&&a.day>=minD&&a.status!=="cancelled").sort((x,y)=>(y.day+y.start).localeCompare(x.day+x.start));
+  const pastDays=[...new Set(past.map(a=>a.day))].sort((x,y)=>y.localeCompare(x)),belum=past.filter(hpCanLapor).length;
+  const foldLbl=belum?"Sudah lewat ("+past.length+" · "+belum+" belum dilaporkan)":"Sudah lewat, 30 hari terakhir ("+past.length+")";
+  const fold=past.length?'<details class="hfold"><summary>'+foldLbl+'</summary><div class="hfold-b">'+pastDays.map(x=>{
+    const items=onDay(past,x),late=HPL.dayDiff(x,today()),adaBelum=items.some(hpCanLapor);
+    return hpSec(fShort(x)+(late>0&&adaBelum?" · lewat "+late+" hari":""),items.length+" kegiatan")+hpDayList(x,items,{noNow:true});
   }).join("")+'</div></details>':"";
   if(!days.length)return '<div class="hpad">'+fold+hpEmpty("Tidak ada kegiatan","Belum ada kegiatan terbit 30 hari mulai "+fShort(d)+".")+'</div>';
   return '<div class="hpad">'+fold+days.map(x=>hpSec(x===today()?"Hari ini · "+fShort(x):x===add(today(),1)?"Besok · "+fShort(x):fShort(x),onDay(list,x).length+" kegiatan")+hpDayList(x,onDay(list,x),{noNow:x!==today()})).join("")+'</div>';
