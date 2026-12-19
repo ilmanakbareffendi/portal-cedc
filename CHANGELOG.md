@@ -2,6 +2,10 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.6.5] - 2026-12-19
+### Changed
+- Transisi dari tombol **Selesai** (dan tombol formulir saat sesi suara) ke formulir diberi jeda napas halus (~440 md) dengan animasi lembar meluncur masuk yang fluid (`cubic-bezier(.22,1,.36,1)`), tombol utama ikut muncul lembut, dan penahan klik tidak sengaja diperpanjang jadi 900 md setelah formulir terbuka.
+
 ## [2.6.4] - 2026-12-19
 ### Fixed
 - Bug di HP saat menekan **Selesai** setelah bot menyiapkan formulir: jari yang baru terangkat dari tombol **Selesai** sempat memicu klik hantu (*phantom click*) ke tombol **Terbitkan / Simpan** yang posisinya sama di dasar layar, sehingga kegiatan langsung terbit tanpa konfirmasi PIC. Kini pembukaan formulir ditunda sejenak (80 md) dan klik ditahan 500 md (`hpNoClick`), sehingga PIC selalu memeriksa dan menekan tombol konfirmasi sendiri.
