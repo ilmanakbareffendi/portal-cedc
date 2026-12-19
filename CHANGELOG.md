@@ -2,6 +2,16 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.7.1] - 2026-12-20
+### Added
+- Tombol **Ubah indikator** di halaman **Lengkapi laporan** (di samping **Ubah jadwal** untuk PIC unit pemilik) untuk menambah, mengubah, atau menghapus indikator pada program yang sudah ada tanpa membuat program baru; ID indikator lama dipertahankan.
+- Kotak **Satuan** pada editor indikator kini berupa dropdown daftar standar terkelompok (29 satuan) dengan tombol **+ Lainnya** terpisah yang selalu terlihat untuk mengetik satuan sendiri.
+- Lipatan **Sudah lewat, belum dilaporkan (N)** di bagian atas **Agenda > Daftar** (rentang 30 hari sebelumnya) memakai tampilan baris Daftar lengkap dengan tombol **Lapor**; tetap tampil meski tidak ada kegiatan mendatang.
+### Changed
+- Label tab Agenda **Jadwal** diubah menjadi **Daftar** di HP dan web (nilai internal tetap sama agar tautan dan pengaturan tidak putus).
+- Tombol **Lapor** kini tampil langsung di sisi kanan baris kegiatan pada **Agenda > Daftar** dan **Hari ini** (HP dan web), menggantikan lingkaran abu tanpa label; geser kanan untuk melapor tetap berjalan.
+- Status kegiatan yang sudah lewat di **Detail kegiatan** menampilkan keterangan **Belum dilaporkan** (beserta jumlah hari keterlambatan).
+
 ## [2.7.0] - 2026-12-20
 ### Added
 - Tahap 1 indikator mudah dipahami (to-do 40, selaras server `24.3.0`):

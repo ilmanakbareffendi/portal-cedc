@@ -563,6 +563,9 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
 .hck{margin-left:auto;width:26px;height:26px;border-radius:50%;border:2px solid var(--olv);background:#fff;flex:none;align-self:center;padding:0;display:grid;place-items:center}
 .hck.ok{background:var(--ok);border-color:var(--ok);color:#fff}.hck.ok svg{width:15px;height:15px;stroke-width:3}
 .hck.sm{width:22px;height:22px;margin:0}
+.hev .hlap-btn{align-self:center;display:inline-flex;align-items:center;justify-content:center;padding:7px 14px;font-size:13.5px;font-weight:600;color:var(--p);background:var(--pc);border-color:var(--pc);min-height:34px;line-height:1.1}
+.hev .hlap-btn:hover{filter:brightness(.96)}
+.wide .hev .hlap-btn{padding:9px 18px;font-size:14.5px;min-height:38px}
 .swipe{position:relative;margin:0 -22px;overflow:hidden}
 .swipe .under{position:absolute;inset:0;display:flex;align-items:center;padding:0 22px;background:var(--ok);color:#fff;font-weight:600;font-size:14px}
 .swipe .under span{display:flex;gap:8px;align-items:center}
@@ -636,6 +639,15 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
 @keyframes hpdrop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.hmp{animation:none}}
 .hchip.g.all{color:var(--p);border-style:dashed}.hchip.g.all.on{border-style:solid}
+/* Daftar: lipatan kegiatan sudah lewat yang belum dilaporkan */
+.hfold{margin:10px 0 4px;border-bottom:1px solid var(--hi);padding-bottom:6px}
+.hfold summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;font-weight:600;color:var(--onv);padding:10px 14px;border-radius:14px;background:var(--low);user-select:none}
+.hfold summary::-webkit-details-marker{display:none}
+.hfold summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--onv);border-bottom:2px solid var(--onv);transform:rotate(45deg);transition:transform .2s var(--ease);margin-top:-3px;flex:none}
+.hfold[open] summary{color:var(--p);background:var(--pc)}
+.hfold[open] summary::after{border-color:var(--p);transform:rotate(225deg);margin-top:3px}
+.hfold-b{padding:2px 0 4px}
+.hfold-b .hsec:first-child{margin-top:12px}
 
 /* Versi HP: pola formulir baku (kolom berlabel di dalam kotak, pilihan ungu, kartu radio, stepper). (c) CEDC UNPRI. */
 .hctx{display:flex;align-items:center;gap:8px;min-height:40px;font-size:14px;color:var(--onv);margin-bottom:6px}
@@ -724,6 +736,24 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
 .hind>svg{margin-top:11px;color:var(--ol);flex:none}
 .hind .bd{flex:1;min-width:0}.hind .ht{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.hind b{font-weight:600;font-size:15px;line-height:1.3}.hind small{display:block;color:var(--onv);font-size:13px;margin-top:3px}
 .hied{border:2px solid var(--p);border-radius:20px;padding:14px 14px 6px;margin:10px 0}
+/* Kotak Satuan indikator: dropdown standar + tombol + Lainnya terpisah */
+.hsat{border:1px solid var(--olv);border-radius:14px;padding:9px 12px 10px;margin-bottom:10px;background:#fff}
+.hsat-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}
+.hsat-h label{font-size:12px;color:var(--onv);line-height:1.3;cursor:pointer}
+.hsat-mode{font-size:11.5px;color:var(--ol);line-height:1.3;white-space:nowrap}
+.hsat-mode.custom{color:var(--p);font-weight:600}
+.hsat-row{display:flex;gap:8px;align-items:center}
+.hsat-sel{flex:1;min-width:0;height:42px;border:1px solid var(--olv);border-radius:10px;background:#fff;color:var(--on);font-size:15px;padding:0 10px;outline:0;cursor:pointer}
+.hsat-sel:focus{border:2px solid var(--p);padding:0 9px}
+.hsat-lain{flex:none;height:42px;padding:0 13px;border:1px solid var(--olv);border-radius:10px;background:#fff;color:var(--on);font-size:13px;font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:5px;cursor:pointer;transition:background .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease)}
+.hsat-lain:hover{border-color:var(--p);color:var(--p)}
+.hsat-lain.on,.hsat-lain[aria-pressed=true]{background:var(--p);border-color:var(--p);color:#fff}
+.hsat-lain:focus-visible{outline:2px solid var(--t);outline-offset:2px}
+.hsat-custom{margin-top:8px}
+.hsat-custom input{display:block;width:100%;height:42px;border:1.5px solid var(--p);border-radius:10px;background:#fff;color:var(--on);font-size:15px;padding:0 12px;outline:0}
+.hsat-custom input::placeholder{color:var(--ol);font-size:13.5px}
+.hsat-custom input:focus{border:2px solid var(--p);padding:0 11px}
+.hsat-hint{font-size:12px;line-height:1.35;color:var(--onv);margin:6px 0 0}
 /* Detail kegiatan */
 .hmt{display:flex;gap:16px;align-items:flex-start;padding:8px 0;font-size:15px}.hmt>svg{color:var(--onv);margin-top:1px}
 .hmt small{display:block;color:var(--onv);font-size:12.5px}.hmt .pre{white-space:pre-wrap}
