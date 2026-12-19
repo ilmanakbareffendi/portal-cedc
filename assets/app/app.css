@@ -658,6 +658,13 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
 .hrow2{display:grid;grid-template-columns:1.25fr 1fr;gap:10px}.hrow2 .fl{margin-bottom:10px}
 .hwarn{display:flex;gap:10px;background:var(--wtc);color:var(--wt);border-radius:14px;padding:11px 13px;font-size:13.5px;margin:0 0 6px;align-items:flex-start}
 .hwarn b{font-weight:600}.hwarn svg{flex:none;margin-top:1px}
+.hwarn.hsoft{margin:8px 0 4px;line-height:1.4}
+.hutama{display:inline-flex;align-items:center;font-size:11px;font-weight:700;letter-spacing:.02em;color:var(--on-pc);background:var(--pc);border-radius:999px;padding:2px 8px;line-height:1.35;white-space:nowrap;flex:none;vertical-align:middle}
+.fl .lb .hutama{margin-left:6px}
+.harti{display:block;font-size:13px;line-height:1.4;color:var(--onv);margin:3px 0 0;font-weight:400}
+.hunik{display:flex;gap:6px;align-items:flex-start;font-size:12px;line-height:1.35;color:var(--p);background:#FBF9FE;border:1px solid var(--hi);border-radius:10px;padding:7px 9px;margin:8px 0 0}
+.hunik svg{width:14px;height:14px;flex:none;margin-top:1px;color:var(--s)}
+.hlock{font-size:12px;line-height:1.35;color:var(--ol);margin:8px 0 0}
 .hlbl{font-size:13.5px;font-weight:600;color:var(--onv);margin:16px 0 8px}
 .htog{display:flex;align-items:center;gap:12px;border:1px solid var(--olv);border-radius:14px;padding:12px 14px;margin-top:14px;cursor:pointer;font-size:15.5px}
 .htog span{flex:1}.htog input{position:absolute;opacity:0;pointer-events:none}
@@ -679,9 +686,9 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
 .hnew{display:flex;gap:12px;width:100%;align-items:flex-start;text-align:left;border:1.5px dashed var(--p);border-radius:14px;background:#FBF9FE;padding:12px 14px;color:var(--p);margin-top:2px}
 .hnew b{font-weight:600;font-size:15.5px;display:block}.hnew small{color:var(--onv);font-size:13px;display:block}
 /* Lapor kegiatan */
-.hnum{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--mid)}
-.hnum .bd{flex:1;min-width:0}.hnum b{font-weight:600;font-size:15px;display:block}.hnum small{color:var(--onv);font-size:13px}
-.stp{display:flex;align-items:center;border:1px solid var(--olv);border-radius:12px;overflow:hidden;flex:none}
+.hnum{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid var(--mid)}
+.hnum .bd{flex:1;min-width:0}.hnum b{font-weight:600;font-size:15px;display:block;line-height:1.3}.hnum small{display:block;color:var(--onv);font-size:12.5px;margin-top:3px}
+.stp{display:flex;align-items:center;border:1px solid var(--olv);border-radius:12px;overflow:hidden;flex:none;margin-top:2px}
 .stp button{width:38px;height:40px;border:0;background:#fff;color:var(--p);font-size:20px;display:grid;place-items:center}
 .stp input{width:58px;height:40px;border:0;border-left:1px solid var(--olv);border-right:1px solid var(--olv);text-align:center;font-weight:600;font-size:16px;outline:0;-moz-appearance:textfield}
 .stp input::-webkit-outer-spin-button,.stp input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
@@ -693,27 +700,44 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
 .lin{height:6px;border-radius:3px;background:var(--hi);overflow:hidden;margin:14px 0 4px}.lin i{display:block;height:100%;background:var(--p)}
 .hleg{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:12.5px;color:var(--onv);margin:8px 0 12px}
 .hleg .hdot{width:10px;height:10px;margin-left:6px}.hleg .hdot:first-child{margin-left:0}
-.hic{border:1px solid var(--hi);border-radius:18px;padding:14px 16px;margin-bottom:10px}
+.hic{background:#fff;border:1px solid var(--hi);border-radius:18px;padding:15px 16px;margin-bottom:10px}
 .hic:focus-within{border-color:var(--p)}
 .hic .h{display:flex;gap:10px;align-items:flex-start}.hic .h .hdot{margin-top:4px}
-.hic .h b{font-weight:600;font-size:15px;display:block;line-height:1.3}.hic .h small{color:var(--onv);font-size:12.5px;display:flex;gap:5px;align-items:center;margin-top:2px;flex-wrap:wrap}
-.hic .h small svg{width:15px;height:15px}
-.vv{display:flex;gap:10px;margin-top:12px}.vv>label{flex:1}
+.hic .h .bd{flex:1;min-width:0}
+.hic .h .ht{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.hic .h b{font-weight:600;font-size:15px;line-height:1.3}
+.hic .h .hcara{color:var(--onv);font-size:12.5px;display:flex;gap:5px;align-items:flex-start;margin-top:6px;line-height:1.35}
+.hic .h .hcara svg{width:14px;height:14px;flex:none;margin-top:1px;color:var(--ol)}
+.hic .h .hcara.auto svg{color:var(--s)}
+.vv{display:flex;gap:10px;margin-top:12px}.vv>label{flex:1;min-width:0}
 .vv label>span{display:block;font-size:12.5px;color:var(--onv);margin:0 0 4px 2px}
-.vv input{width:100%;border:1px solid var(--olv);border-radius:12px;padding:10px 12px;font-size:16px;font-weight:600;outline:0;background:#fff}
-.vv input:focus{border:2px solid var(--p);padding:9px 11px}
-.vv input.ro,.vv input[readonly]{background:var(--low);border-color:var(--low)}
+.vv input{width:100%;border:1px solid var(--olv);border-radius:12px;padding:10px 10px;font-size:16px;font-weight:600;outline:0;background:#fff}
+.vv input::placeholder{color:var(--ol);font-weight:400;font-size:12px;text-overflow:ellipsis}
+.vv input:focus{border:2px solid var(--p);padding:9px 9px}
+.vv input.ro,.vv input[readonly]{background:var(--low);border-color:var(--hi);color:var(--onv)}
 .vv i.hpc{font-style:normal}
 .hta{width:100%;border:1px solid var(--olv);border-radius:14px;padding:10px 14px;font-size:15px;outline:0;resize:vertical}
 .hta:focus{border:2px solid var(--p);padding:9px 13px}
 /* Program baru */
-.hind{display:flex;gap:12px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--hi);background:none;padding:12px 0;text-align:left;color:var(--on)}
+.hind{display:flex;gap:12px;align-items:flex-start;width:100%;border:0;border-bottom:1px solid var(--hi);background:none;padding:12px 0;text-align:left;color:var(--on)}
 .hind .ic{width:40px;height:40px;border-radius:12px;background:var(--pc);color:var(--p);display:grid;place-items:center;flex:none}
-.hind .bd{flex:1;min-width:0}.hind b{font-weight:600;font-size:15px;display:block}.hind small{color:var(--onv);font-size:13px}
+.hind>svg{margin-top:11px;color:var(--ol);flex:none}
+.hind .bd{flex:1;min-width:0}.hind .ht{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.hind b{font-weight:600;font-size:15px;line-height:1.3}.hind small{display:block;color:var(--onv);font-size:13px;margin-top:3px}
 .hied{border:2px solid var(--p);border-radius:20px;padding:14px 14px 6px;margin:10px 0}
 /* Detail kegiatan */
 .hmt{display:flex;gap:16px;align-items:flex-start;padding:8px 0;font-size:15px}.hmt>svg{color:var(--onv);margin-top:1px}
 .hmt small{display:block;color:var(--onv);font-size:12.5px}.hmt .pre{white-space:pre-wrap}
+.hpind{border:1px solid var(--hi);border-radius:16px;background:#fff;padding:12px 14px;margin:12px 0}
+.hpind-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--onv);margin-bottom:4px}
+.hpind-h span:last-child{font-weight:500;color:var(--ol)}
+.hdind{padding:8px 0;border-top:1px solid var(--mid)}
+.hdind:first-of-type{border-top:0;padding-top:4px}
+.hdind:last-of-type{padding-bottom:2px}
+.hdind .ht{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.hdind b{font-weight:600;font-size:14px;line-height:1.3;color:var(--on)}
+.hdind .hcara{display:flex;align-items:flex-start;gap:5px;color:var(--onv);font-size:12px;margin-top:4px;line-height:1.35}
+.hdind .hcara svg{width:13px;height:13px;flex:none;margin-top:1px;color:var(--ol)}
+.hdind .hcara.auto svg{color:var(--s)}
 
 /* Versi web (900 px ke atas) di atas kerangka HP. (c) CEDC UNPRI.
    Rujukan wajib: "Rujukan visual web portal CEDC" revisi 1 dan 2 (7 Des 2026). */

@@ -56,14 +56,88 @@
   return {MODES,B3,isMonth,baca,dariBaris,keBaris,terjadwal,kegiatanBaris,kegiatanDi,alasan,aktif,aktifkan,teks,ringkasBulan};
 });
 
+// Modul bersama metadata indikator Program Kerja CEDC (UMD: Node, Apps Script, browser).
+// Kode internal workbook (COUNT, SUM, MANUAL, STAGE) tetap dipakai untuk Looker dan data lama;
+// modul ini menerjemahkannya ke bahasa sehari-hari untuk PIC unit dan bot Tanya CEDC. (c) CEDC UNPRI.
+(function(root, build){
+  const api=build();
+  if(typeof module!=="undefined"&&module.exports) module.exports=api;
+  else root.CEDC_INDIKATOR=api;
+})(typeof globalThis!=="undefined"?globalThis:this,function(){
+  "use strict";
+  const METODE=Object.freeze({
+    COUNT:Object.freeze({
+      kode:"COUNT",
+      label:"Dihitung otomatis dari jumlah kegiatan",
+      pendek:"Otomatis (jumlah kegiatan)",
+      ket:"Tiap kegiatan yang dilaporkan Terlaksana menambah angka 1 secara otomatis.",
+      contoh:"Misalnya: 2 kegiatan",
+      otomatis:true
+    }),
+    SUM:Object.freeze({
+      kode:"SUM",
+      label:"Dijumlah dari laporan kegiatan",
+      pendek:"Otomatis (jumlah laporan)",
+      ket:"Angka diisi tiap kali Lapor kegiatan (mis. jumlah peserta), lalu dijumlah otomatis di laporan bulanan.",
+      contoh:"Misalnya: 25 peserta",
+      otomatis:true
+    }),
+    MANUAL:Object.freeze({
+      kode:"MANUAL",
+      label:"Diisi sendiri tiap bulan",
+      pendek:"Diisi sendiri",
+      ket:"Angka diketik langsung oleh PIC di halaman Lengkapi laporan bulanan.",
+      contoh:"Misalnya: 120 responden",
+      otomatis:false
+    }),
+    STAGE:Object.freeze({
+      kode:"STAGE",
+      label:"Tahapan pekerjaan",
+      pendek:"Tahapan pekerjaan",
+      ket:"Kemajuan ditulis berupa tahapan (mis. draf, review, disahkan) tanpa target angka.",
+      contoh:"Misalnya: Draf -> Review -> Disahkan",
+      otomatis:false
+    })
+  });
+  const URUTAN_METODE=Object.freeze(["COUNT","SUM","MANUAL","STAGE"]);
+  const MAKS_INDIKATOR=3;
+  const PERINGATAN_MAKS="Disarankan maksimal 3 indikator agar laporan bulanan tetap ringkas.";
+  const UNIK=Object.freeze({
+    "IRU-P01-i2":"Institusi yang sama dua kali dalam sebulan tetap dihitung satu.",
+    "IRU-P02-i2":"Institusi yang sama dua kali dalam sebulan tetap dihitung satu.",
+    "LAU-P01-i2":"Mitra yang sama dua kali dalam sebulan tetap dihitung satu.",
+    "CARU-P03-i2":"Fakultas yang sama dua kali dalam sebulan tetap dihitung satu."
+  });
+  const metode=m=>METODE[String(m||"").toUpperCase()]||METODE.MANUAL;
+  const labelMetode=m=>metode(m).label;
+  const labelPendek=m=>metode(m).pendek;
+  const ketMetode=m=>metode(m).ket;
+  const otomatis=m=>!!metode(m).otomatis;
+  const utama=idx=>Number(idx)===0;
+  const infoUnik=id=>Object.prototype.hasOwnProperty.call(UNIK,String(id||""))?UNIK[String(id||"")]:"";
+  const contohIndikator=ind=>{
+    if(!ind) return "";
+    if(typeof ind==="string") return metode(ind).contoh;
+    const ex=String(ind.example||ind.contoh||"").trim();
+    if(ex) return /^mis/i.test(ex)?ex:"Misalnya: "+ex;
+    const m=String(ind.method||"").toUpperCase();
+    if(m==="STAGE") return METODE.STAGE.contoh;
+    const satuan=String(ind.measure||ind.unit||"").trim();
+    if(satuan) return "Misalnya: 10 "+satuan;
+    return metode(m).contoh;
+  };
+  return {METODE,URUTAN_METODE,MAKS_INDIKATOR,PERINGATAN_MAKS,UNIK,metode,labelMetode,labelPendek,ketMetode,otomatis,utama,infoUnik,contohIndikator};
+});
+
 // Tanya CEDC: menyusun kegiatan baru (alat siapkan_kegiatan) + penyaring privasi. (c) CEDC UNPRI.
 // Modul murni bersama: server (sheets/bot.js, Apps Script) dan aplikasi (UI portal, untuk Tanya suara yang dipanggil
 // langsung oleh Gemini Live). Keputusan Ilman 17 Des 2026: bot hanya MENGISI formulir Buat kegiatan; PIC sendiri yang
 // menekan Terbitkan (acara kalender dan email undangan baru terkirim saat itu).
 (function(root, build){
-  const api=build();
+  const ind=typeof module!=="undefined"?require("./indikator.js"):root.CEDC_INDIKATOR;
+  const api=build(ind);
   if(typeof module!=="undefined") module.exports=api; else root.CEDC_BOT_KEGIATAN=api;
-})(globalThis,function(){
+})(globalThis,function(IND){
   "use strict";
   const UNIT_KODE_OBJ={CARU:1,IRU:1,IIU:1,LAU:1,TEU:1,QAU:1};
   const HARI=["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"];
@@ -99,10 +173,10 @@
       goal:S("Tujuan atau luaran program (opsional)"),
       jadwal:S("Kapan program wajib dilaporkan: activity = sesuai kegiatan (bawaan), monthly = setiap bulan, months = bulan tertentu",{enum:["activity","monthly","months"]}),
       bulan:{type:"ARRAY",items:{type:"INTEGER"},description:"Nomor bulan 1-12 bila jadwal = months"},
-      indicators:{type:"ARRAY",description:"Indikator (maks 8)",items:{type:"OBJECT",properties:{
+      indicators:{type:"ARRAY",description:"Indikator (disarankan 1 sampai 3; urutan ke-1 adalah indikator utama)",items:{type:"OBJECT",properties:{
         name:S("Nama indikator"),measure:S("Satuan, mis. orang, sesi, perusahaan"),
-        method:S("COUNT = jumlah kegiatan terlaksana; SUM = angka dicatat tiap lapor kegiatan lalu ditotal; MANUAL = diisi langsung di laporan bulanan; STAGE = tahap capaian",{enum:METODE}),
-        definition:S("Definisi atau aturan hitung, singkat")},required:["name","method"]}}},
+        method:S("Cara terisi: COUNT = "+IND.labelMetode("COUNT")+"; SUM = "+IND.labelMetode("SUM")+"; MANUAL = "+IND.labelMetode("MANUAL")+"; STAGE = "+IND.labelMetode("STAGE"),{enum:METODE}),
+        definition:S("Arti indikator dalam 1 kalimat sederhana")},required:["name","method"]}}},
       required:["name"]}};
   // 18 Des 2026 (permintaan Ilman): bot juga menyiapkan perubahan kegiatan yang sudah ada, pembatalan, lapor hasil kegiatan,
   // dan isi laporan program bulanan. Semua hanya MEMBUKA formulir yang sudah ada di aplikasi dalam keadaan terisi; PIC menekan
@@ -121,10 +195,10 @@
       actual:S("Tanggal pelaksanaan YYYY-MM-DD (bila terlaksana)"),
       hasil:{type:"ARRAY",description:"Angka hasil per indikator SUM program",items:{type:"OBJECT",properties:{indikator:S("ID atau nama indikator"),nilai:{type:"NUMBER",description:"Angka hasil"}},required:["indikator","nilai"]}}},required:["ref"]}};
   const ALAT_LAPORAN={name:"isi_laporan_program",
-    description:"Membuka formulir laporan program bulanan dalam keadaan terisi (target, realisasi untuk indikator MANUAL, tahap untuk STAGE, catatan). Realisasi COUNT/SUM otomatis dari kegiatan, jangan diisi. Tidak menyimpan; PIC menekan Simpan laporan sendiri.",
+    description:"Membuka formulir laporan program bulanan dalam keadaan terisi (target, realisasi untuk indikator yang diisi sendiri tiap bulan, tahap untuk tahapan pekerjaan, catatan). Indikator yang dihitung otomatis dari jumlah kegiatan atau dijumlah dari laporan kegiatan terisi otomatis, jangan diisi. Tidak menyimpan; PIC menekan Simpan laporan sendiri.",
     parameters:{type:"OBJECT",properties:{program:S("Kode program"),bulan:S("Bulan laporan YYYY-MM"),
       nilai:{type:"ARRAY",description:"Isian per indikator",items:{type:"OBJECT",properties:{indikator:S("ID atau nama indikator"),target:{type:"NUMBER",description:"Target bulan ini"},
-        realisasi:{type:"NUMBER",description:"Realisasi (hanya indikator MANUAL)"},tahap:S("Tahap aktual (hanya indikator STAGE)")},required:["indikator"]}},
+        realisasi:{type:"NUMBER",description:"Realisasi (hanya indikator: "+IND.labelMetode("MANUAL")+")"},tahap:S("Tahap aktual (hanya indikator: "+IND.labelMetode("STAGE")+")")},required:["indikator"]}},
       catatan:S("Catatan bulan ini (opsional)")},required:["program"]}};
   const ALAT=[ALAT_KEGIATAN,ALAT_PROGRAM,ALAT_UBAH,ALAT_BATAL,ALAT_LAPOR,ALAT_LAPORAN];
   // Longgar: "9", "9.30", "09:30:00", "pukul 13.00", "13:00 WIB" diterima (model suara kadang tidak persis HH:MM).
@@ -199,14 +273,13 @@
     for(const x of p||[]){const r=x&&x.functionCall&&bacaPanggilan(x.functionCall);if(r)return r;}
     return null;
   };
-  const NAMA_METODE={COUNT:"hitung kegiatan",SUM:"jumlah hasil kegiatan",MANUAL:"isi manual",STAGE:"tahap"};
   const pesanDraf=r=>{
     const d=r.draf;
     if(r.jenis==="ubah")return "Formulir **ubah kegiatan** sudah saya buka dengan perubahan: "+["title","day","start","end","location","guests","notes"].filter(k=>d[k]!==undefined).map(k=>({title:"judul",day:"tanggal",start:"jam mulai",end:"jam selesai",location:"tempat",guests:"unit tamu",notes:"catatan"})[k]).join(", ")+". Periksa dulu, lalu tekan **Simpan perubahan**. Bila jadwal atau tamu berubah, PIC unit diundang menerima pembaruan.";
     if(r.jenis==="batal")return "Konfirmasi **pembatalan** sudah saya buka. Bila benar, tekan **Ya, batalkan**. Acara di Master Agenda ikut dibatalkan.";
     if(r.jenis==="lapor")return "Formulir **Lapor kegiatan** sudah saya isi: status "+({done:"terlaksana",cancelled:"batal",scheduled:"belum terlaksana"})[d.status]+(d.actual?" pada "+d.actual:"")+(d.hasil.length?", hasil "+d.hasil.map(x=>x.indikator+" "+x.nilai).join("; "):"")+". Periksa dulu, lalu tekan **Simpan hasil**.";
     if(r.jenis==="laporan")return "Formulir **laporan program** "+d.program+(d.bulan?" bulan "+d.bulan:"")+" sudah saya buka"+(d.nilai.length?" dan isi "+d.nilai.length+" indikator":"")+". Periksa dulu, lalu tekan **Simpan laporan**.";
-    if(r.jenis==="program")return "Formulir **Program baru** sudah saya isi: "+d.name+(d.inds.length?", dengan "+d.inds.length+" indikator ("+d.inds.map(x=>x.name+": "+NAMA_METODE[x.method]).join("; ")+")":", belum ada indikator")+". Periksa dulu, lalu tekan **Simpan**.";
+    if(r.jenis==="program")return "Formulir **Program baru** sudah saya isi: "+d.name+(d.inds.length?", dengan "+d.inds.length+" indikator ("+d.inds.map(x=>x.name+": "+IND.labelMetode(x.method)).join("; ")+")":", belum ada indikator")+". Periksa dulu, lalu tekan **Simpan**.";
     return "Formulir **Buat kegiatan** sudah saya isi: "+d.title+", "+HARI[new Date(d.day+"T00:00:00Z").getUTCDay()]+" "+d.day+" pukul "+d.start+"–"+d.end+
       (d.guests.length?", mengundang "+d.guests.join(", "):"")+(d.program?", program "+d.program:", agenda saja")+". Periksa dulu, lalu tekan **Terbitkan**.";
   };
@@ -1502,14 +1575,24 @@ function hpLaporan(){
   if(cloudMsg&&!cloudMsg.startsWith("Tersimpan")&&live)h+='<p class="hhint">'+esc(cloudMsg)+'</p>';
   return h+'</section>';
 }
-function hpIndCard(i,r,can){
-  const auto=i.method==="COUNT"||i.method==="SUM",pc=HPL.pctOf(i);
-  const src=auto?J.sync+"Otomatis dari "+(i.eligible?i.eligible+" kegiatan":"kegiatan")+(i.method==="SUM"&&i.eligible&&i.have<i.eligible?" ("+i.have+" berangka)":""):i.method==="STAGE"?"Tahap":"Isi manual";
-  let h='<div class="hic" data-hind="'+esc(i.id)+'" data-target="'+esc(i.target??"")+'" data-auto="'+(auto?esc(i.actual??""):"")+'"><div class="h">'+hpDot("","sd "+(i.method==="STAGE"?(i.stage?"ok":"none"):HPL.dotCls(pc)))+'<span><b>'+esc(i.name)+'</b><small>'+src+' · '+esc(i.measure)+'</small></span></div>';
-  if(i.method==="STAGE")return h+'<div class="vv one"><label><span>Tahap aktual</span><input name="stage-'+esc(i.id)+'" maxlength="180" value="'+esc(i.stage)+'" placeholder="Misalnya draf selesai"'+(can?"":" readonly")+'></label></div></div>';
+function hpIndCard(i,r,can,idx=0){
+  const CI=globalThis.CEDC_INDIKATOR;
+  const auto=CI?.otomatis?CI.otomatis(i.method):(i.method==="COUNT"||i.method==="SUM"),pc=HPL.pctOf(i);
+  const isUtama=CI?.utama?CI.utama(idx):Number(idx)===0;
+  const indId=i.id||i.indicator_id||"",unik=CI?.infoUnik?CI.infoUnik(indId):"";
+  const def=String(i.definition||"").trim();
+  const labelCara=CI?.labelMetode?CI.labelMetode(i.method):({COUNT:"Dihitung otomatis dari jumlah kegiatan",SUM:"Dijumlah dari laporan kegiatan",MANUAL:"Diisi sendiri tiap bulan",STAGE:"Tahapan pekerjaan"}[i.method]||i.method);
+  const contoh=CI?.contohIndikator?CI.contohIndikator(i):(i.method==="STAGE"?"Misalnya: Draf -> Review -> Disahkan":"");
+  const autoDetail=auto?(i.eligible?" ("+i.eligible+" kegiatan terlaksana"+(i.method==="SUM"&&i.have<i.eligible?", "+i.have+" sudah berangka":"")+" bulan ini)":" (belum ada kegiatan terlaksana bulan ini)"):"";
+  const srcIcon=auto?J.sync:i.method==="STAGE"?J.flag:J.pen;
+  const src=srcIcon+"<span>"+esc(labelCara)+(auto?esc(autoDetail):"")+' · Satuan: '+esc(i.measure)+'</span>';
+  let h='<div class="hic" data-hind="'+esc(i.id)+'" data-target="'+esc(i.target??"")+'" data-auto="'+(auto?esc(i.actual??""):"")+'"><div class="h">'+hpDot("","sd "+(i.method==="STAGE"?(i.stage?"ok":"none"):HPL.dotCls(pc)))+'<div class="bd"><div class="ht"><b>'+esc(i.name)+'</b>'+(isUtama?'<span class="hutama">Utama</span>':"")+'</div>'+(def?'<p class="harti">'+esc(def)+'</p>':"")+'<small class="hcara'+(auto?" auto":"")+'">'+src+'</small>'+(unik?'<p class="hunik">'+J.info+'<span>'+esc(unik)+'</span></p>':"")+'</div></div>';
+  if(i.method==="STAGE")return h+'<div class="vv one"><label><span>Tahap bulan ini</span><input name="stage-'+esc(i.id)+'" maxlength="180" value="'+esc(i.stage)+'" placeholder="'+esc(contoh||"Misalnya: Draf -> Review -> Disahkan")+'"'+(can?"":" readonly")+'></label></div></div>';
   const pcTxt=pc!==null?' · <em class="pc '+HPL.dotCls(pc)+'">'+pc+'%</em>':'';
-  h+='<div class="vv"><label><span>Target</span><input name="target-'+esc(i.id)+'" type="number" min="0" step="any" inputmode="decimal" value="'+esc(i.target??"")+'"'+(can?"":" readonly")+'></label>';
-  h+='<label><span>Realisasi<i class="hpc">'+pcTxt+'</i></span>'+(auto?'<input class="ro" readonly value="'+(i.actual===null?"":esc(fmt(i.actual)))+'" placeholder="belum ada" title="Terisi otomatis dari kegiatan terlaksana">':'<input name="actual-'+esc(i.id)+'" type="number" min="0" step="any" inputmode="decimal" value="'+esc(i.actual??"")+'"'+(can?"":" readonly")+'>')+'</label></div>';
+  const contohNum=contoh.replace(/^Misalnya:\s*/i,"mis. ");
+  h+='<div class="vv"><label><span>Target</span><input name="target-'+esc(i.id)+'" type="number" min="0" step="any" inputmode="decimal" value="'+esc(i.target??"")+'" placeholder="Target"'+(can?"":" readonly")+'></label>';
+  h+='<label><span>Realisasi<i class="hpc">'+pcTxt+'</i></span>'+(auto?'<input class="ro" readonly value="'+(i.actual===null?"":esc(fmt(i.actual)))+'" placeholder="otomatis" title="Terkunci: dihitung otomatis dari kegiatan terlaksana">':'<input name="actual-'+esc(i.id)+'" type="number" min="0" step="any" inputmode="decimal" value="'+esc(i.actual??"")+'" placeholder="'+esc(contohNum||"Isi angka")+'"'+(can?"":" readonly")+'>')+'</label></div>';
+  if(auto)h+='<p class="hlock">Terkunci otomatis. Angka '+esc(i.method==="COUNT"?"bertambah 1 tiap kegiatan dilaporkan Terlaksana.":"dijumlah dari isian tiap Lapor kegiatan.")+'</p>';
   if(auto&&!i.eligible&&can)h+='<label class="hzero"><input type="checkbox" name="zero-'+esc(i.id)+'"'+(r?.values?.[i.id]?.noActivity?" checked":"")+'> Belum ada kegiatan terlaksana bulan ini; konfirmasi 0</label>';
   return h+'</div>';
 }
@@ -1521,7 +1604,7 @@ function hpLengkapi(top){
   b+=jadwalInfo(p,mo,can);
   b+='<div class="lin"><i style="width:'+(x.k.n?x.k.filled/x.k.n*100:x.r?100:0)+'%"></i></div><p class="hhint m0" id="hpFill">'+x.k.filled+' dari '+x.k.n+' indikator terisi'+(x.r?"":", belum disimpan")+'</p>';
   b+='<div class="hleg">'+hpDot("","sd ok")+'≥ 100%'+hpDot("","sd wt")+'60-99%'+hpDot("","sd lt")+'< 60%'+hpDot("","sd none")+'belum diisi</div>';
-  b+='<form id="hpRep" data-hform="laporan" data-id="'+esc(p.id)+'" data-mo="'+mo+'">'+(x.rs.length?x.rs.map(i=>hpIndCard(i,x.r,can)).join(""):'<p class="hhint">Program ini belum memiliki indikator. Laporan tetap bisa disimpan.</p>');
+  b+='<form id="hpRep" data-hform="laporan" data-id="'+esc(p.id)+'" data-mo="'+mo+'">'+(x.rs.length?x.rs.map((i,idx)=>hpIndCard(i,x.r,can,idx)).join(""):'<p class="hhint">Program ini belum memiliki indikator. Laporan tetap bisa disimpan.</p>');
   if(can)b+='<div class="hlbl">Catatan bulan ini (opsional)</div><textarea class="hta" name="notes" maxlength="1000" rows="3" placeholder="Tulis catatan singkat">'+esc(x.r?.notes)+'</textarea><p class="hhint">'+J.info+'Realisasi dari kegiatan mengikuti tanggal pelaksanaan (WIB). Kosong berarti belum diketahui, bukan nol.</p>';
   else if(x.r?.notes)b+='<p class="hhint">Catatan: '+esc(x.r.notes)+'</p>';
   b+='</form>';
@@ -1547,25 +1630,39 @@ async function hpSaveReport(form,button){
 }
 
 // ===== hp/06_program.js
-// Versi HP layar 8 "Program baru" (halaman penuh): nama, tujuan, indikator dengan sumber realisasi.
+// Versi HP layar 8 "Program baru" (halaman penuh): nama, tujuan, indikator dan cara terisinya.
 // (c) CEDC UNPRI. Dibuka dari Pilih program, Detail kegiatan ("Buat program dari kegiatan ini"), atau Laporan.
 let pdraft=null;
-const HPMETHOD={COUNT:["Hitung jumlah kegiatan","Tiap kegiatan terlaksana = 1"],SUM:["Jumlahkan hasil kegiatan","Angka dicatat tiap kali Lapor kegiatan, lalu ditotal"],MANUAL:["Isi manual","Diisi langsung di laporan bulanan"],STAGE:["Tahap","Tahap capaian, misalnya draf, proses, selesai"]};
+const HPIND_FB={
+  COUNT:["Dihitung otomatis dari jumlah kegiatan","Tiap kegiatan yang dilaporkan Terlaksana menambah angka 1 secara otomatis."],
+  SUM:["Dijumlah dari laporan kegiatan","Angka diisi tiap kali Lapor kegiatan (mis. jumlah peserta), lalu dijumlah otomatis di laporan bulanan."],
+  MANUAL:["Diisi sendiri tiap bulan","Angka diketik langsung oleh PIC di halaman Lengkapi laporan bulanan."],
+  STAGE:["Tahapan pekerjaan","Kemajuan ditulis berupa tahapan (mis. draf, review, disahkan) tanpa target angka."]
+};
+const HPMETHOD=(()=>{
+  const CI=globalThis.CEDC_INDIKATOR,order=CI?.URUTAN_METODE||["COUNT","SUM","MANUAL","STAGE"],out={};
+  order.forEach(k=>{out[k]=CI?.labelMetode&&CI?.ketMetode?[CI.labelMetode(k),CI.ketMetode(k)]:HPIND_FB[k];});
+  return out;
+})();
 const HPMICON={COUNT:J.sync,SUM:J.sync,MANUAL:J.pen,STAGE:J.flag};
+function hpIsUtama(idx){const CI=globalThis.CEDC_INDIKATOR;return CI?.utama?CI.utama(idx):Number(idx)===0;}
 function hpProgramStart(from,aid){
   const a=act(aid),name=from==="buat"?hdraft.title:a?.title||"";
   pdraft={name:"",goal:"",inds:[],open:-1,hint:name,jadwal:{mode:"activity",bulan:[]}};
   hpOpen("program",{from,aid:aid||""});
 }
 function hpIndEditor(x,n){
-  return '<div class="hied" data-hidx="'+n+'">'+hpFl("Nama indikator",'<input data-hf="name" maxlength="90" value="'+esc(x.name)+'" placeholder="Misalnya Mahasiswa dilayani">',"big")+
+  const utamaBadge=hpIsUtama(n)?' <span class="hutama">Utama</span>':"";
+  return '<div class="hied" data-hidx="'+n+'">'+hpFl("Nama indikator"+utamaBadge,'<input data-hf="name" maxlength="90" value="'+esc(x.name)+'" placeholder="Misalnya Mahasiswa dilayani">',"big")+
    hpFl("Satuan",'<input data-hf="measure" maxlength="40" value="'+esc(x.measure)+'" placeholder="orang, sesi, perusahaan">')+
-   '<div class="hlbl">Sumber realisasi</div><div role="radiogroup" aria-label="Sumber realisasi">'+Object.entries(HPMETHOD).map(([k,[t,s]])=>'<button type="button" class="hrad'+(x.method===k?" on":"")+'" data-hmethod="'+k+'" role="radio" aria-checked="'+(x.method===k)+'"><span class="o"></span><span><b>'+t+'</b><small>'+s+'</small></span></button>').join("")+'</div>'+
-   hpFl("Definisi atau aturan hitung (opsional)",'<input data-hf="definition" maxlength="350" value="'+esc(x.definition)+'">')+
+   '<div class="hlbl">Bagaimana angka ini didapat?</div><div role="radiogroup" aria-label="Bagaimana angka ini didapat?">'+Object.entries(HPMETHOD).map(([k,[t,s]])=>'<button type="button" class="hrad'+(x.method===k?" on":"")+'" data-hmethod="'+k+'" role="radio" aria-checked="'+(x.method===k)+'"><span class="o"></span><span><b>'+esc(t)+'</b><small>'+esc(s)+'</small></span></button>').join("")+'</div>'+
+   hpFl("Arti indikator (1 kalimat sederhana)",'<input data-hf="definition" maxlength="350" value="'+esc(x.definition)+'" placeholder="Misalnya: Berapa mahasiswa yang mengikuti konsultasi karier bulan ini">')+
    '<div class="hrowr"><button type="button" class="hlink m" data-hindrm="'+n+'">Hapus indikator</button><button type="button" class="hab" data-hindopen="-1">Selesai</button></div></div>';
 }
 function hpProgram(top){
   if(!owned()||!pdraft)return null;
+  const CI=globalThis.CEDC_INDIKATOR,maksInd=CI?.MAKS_INDIKATOR||3;
+  const warnMaks=pdraft.inds.length>maksInd?'<div class="hwarn hsoft" role="status">'+J.info+'<span>'+esc(CI?.PERINGATAN_MAKS||"Disarankan maksimal 3 indikator agar laporan bulanan tetap ringkas.")+'</span></div>':"";
   const sug=m.suggestions(unit,pdraft.name||pdraft.hint),a=act(top.aid);
   let b='<div class="hfh"><button type="button" class="hib" data-hclose aria-label="Tutup">'+J.x+'</button><h1 class="h2">Program baru</h1><span class="hfx">'+esc(unit)+(a?' · dibuka dari '+esc(a.title):top.from==="buat"&&hdraft.title?' · dibuka dari '+esc(hdraft.title):'')+'</span></div><form id="hpProg" data-hform="program" autocomplete="off"><div class="pgw"><div class="pgl">';
   if(a)b+='<p class="hhint m0">Setelah disimpan, kegiatan <b>'+esc(a.title)+'</b> langsung terhubung ke program ini.</p>';
@@ -1575,7 +1672,12 @@ function hpProgram(top){
   b+=miripBox(pdraft.name||pdraft.hint)+jadwalFields(pdraft.jadwal);
   b+='<div class="hsug" id="hpPSug">'+(sug?'<b>Contoh unit:</b> '+esc(sug.name)+'. '+esc(sug.example):'Sebutkan luaran agar indikatornya bisa dibedakan.')+(sug&&!pdraft.inds.length?'<br><button type="button" class="hlink m" data-hact="pakai-contoh">Pakai contoh indikator</button>':'')+'</div>';
   if(a)b+='<div class="wcard pdk"><div class="hrl">Dari kegiatan</div><div class="hev" style="--c:'+cv(a.unit)+'"><span class="ln"></span><span class="bd"><b>'+esc(a.title)+'</b><small>'+esc(fShort(a.day))+' · otomatis terhubung</small></span></div></div>';
-  b+='</div><div class="pgr">'+hpSec("Indikator",pdraft.inds.length)+'<div id="hpInds">'+pdraft.inds.map((x,n)=>n===pdraft.open?hpIndEditor(x,n):'<button type="button" class="hind" data-hindopen="'+n+'"><span class="ic">'+HPMICON[x.method]+'</span><span class="bd"><b>'+esc(x.name||"(tanpa nama)")+'</b><small>'+esc(x.measure||"satuan belum diisi")+' · '+HPMETHOD[x.method][0]+'</small></span>'+J.chd+'</button>').join("")+'</div>';
+  b+='</div><div class="pgr">'+hpSec("Indikator",pdraft.inds.length)+'<div id="hpInds">'+pdraft.inds.map((x,n)=>{
+    if(n===pdraft.open)return hpIndEditor(x,n);
+    const def=String(x.definition||"").trim(),lbl=HPMETHOD[x.method]?.[0]||x.method;
+    return '<button type="button" class="hind" data-hindopen="'+n+'"><span class="ic">'+(HPMICON[x.method]||J.pen)+'</span><span class="bd"><span class="ht"><b>'+esc(x.name||"(tanpa nama)")+'</b>'+(hpIsUtama(n)?'<span class="hutama">Utama</span>':"")+'</span>'+(def?'<span class="harti">'+esc(def)+'</span>':"")+'<small>'+esc(x.measure||"satuan belum diisi")+' · '+esc(lbl)+'</small></span>'+J.chd+'</button>';
+  }).join("")+'</div>';
+  b+=warnMaks;
   b+='<button type="button" class="hlink" data-hact="ind-tambah">'+J.plus+'Tambah indikator</button>';
   b+=pdraft.inds.length?"":'<p class="hhint">Indikator boleh ditambah nanti. Program tanpa indikator tetap bisa dilaporkan.</p>';
   return {body:b+'</div></div></form>',foot:(hpW()?'<span class="hfn">'+(a?"Setelah disimpan, kegiatan ini langsung terhubung ke program.":top.from==="buat"?"Setelah disimpan, Anda kembali ke kegiatan dengan program ini terpilih.":"Program tampil di Laporan "+esc(unit)+" mulai bulan ini.")+'</span>':'')+hpBig("Simpan program",'data-hsubmit="program"')};
@@ -1611,6 +1713,19 @@ function hpStatusLine(a){
   if(!a.published&&a.kind!=="draft")return '<span class="hlab">Belum terbit</span>';
   return '<span class="hlab">'+(a.kind==="draft"?"Draf":types[a.kind])+'</span>';
 }
+function hpProgIndBox(p){
+  if(!p||!Array.isArray(p.indicators)||!p.indicators.length)return "";
+  const CI=globalThis.CEDC_INDIKATOR;
+  return '<div class="hpind"><div class="hpind-h"><span>Indikator program</span><span>'+p.indicators.length+' indikator</span></div>'+
+    p.indicators.map((i,idx)=>{
+      const isUtama=CI?.utama?CI.utama(idx):Number(idx)===0;
+      const auto=CI?.otomatis?CI.otomatis(i.method):(i.method==="COUNT"||i.method==="SUM");
+      const lbl=CI?.labelMetode?CI.labelMetode(i.method):({COUNT:"Dihitung otomatis dari jumlah kegiatan",SUM:"Dijumlah dari laporan kegiatan",MANUAL:"Diisi sendiri tiap bulan",STAGE:"Tahapan pekerjaan"}[i.method]||i.method);
+      const ic=auto?J.sync:i.method==="STAGE"?J.flag:J.pen;
+      const def=String(i.definition||"").trim(),unik=CI?.infoUnik?CI.infoUnik(i.id||i.indicator_id||""):"";
+      return '<div class="hdind"><div class="ht"><b>'+esc(i.name)+'</b>'+(isUtama?'<span class="hutama">Utama</span>':"")+'</div>'+(def?'<p class="harti">'+esc(def)+'</p>':"")+'<small class="hcara'+(auto?" auto":"")+'">'+ic+'<span>'+esc(lbl)+' · '+esc(i.measure)+'</span></small>'+(unik?'<p class="hunik">'+J.info+'<span>'+esc(unik)+'</span></p>':"")+'</div>';
+    }).join("")+'</div>';
+}
 function hpDetail(top){
   const a=act(top.id);if(!a)return null;
   const can=related(a),p=prg(a.program),open=can&&a.status!=="cancelled"&&(a.published||a.kind==="draft");
@@ -1618,6 +1733,7 @@ function hpDetail(top){
   if(top.seg===undefined)top.seg=a.kind==="agenda"?"0":"1";
   if(top.sel===undefined)top.sel=a.program||HPL.mirip(a.title,programs())?.id||"";
   let b='<div class="hctx">'+hpDot(cv(a.unit))+hpU(a.unit)+'<span> · '+esc(UNAME[a.unit]||"")+'</span><button type="button" class="hib x" data-hclose aria-label="Tutup">'+J.x+'</button></div><h2 class="h2">'+esc(a.title)+'</h2>'+hpStatusLine(a)+hpInfo(a,p);
+  if(p&&!calDraft)b+=hpProgIndBox(p);
   if(a.meet==="pending")b+='<div class="hbox">Menyiapkan Google Meet. Undangan belum dikirim.</div>';
   if(a.meet==="failed")b+='<div class="hbox bad"><b>Google Meet gagal dibuat.</b> Agenda dan undangan belum diterbitkan.'+(can?'<div class="hrowr">'+hpAb("Coba lagi",'data-hmeet="retry"',true)+hpAb("Terbitkan tanpa Meet",'data-hmeet="skip"')+'</div>':'')+'</div>';
   if(open&&calDraft){
@@ -1662,8 +1778,8 @@ function hpLapor(top){
   b+='<form id="hpLap" data-hform="lapor" data-id="'+esc(a.id)+'"><input type="hidden" name="status" value="'+top.status+'"><div class="hlbl">Status pelaksanaan</div><div class="seg2 three">'+Object.entries(statuses).sort((x,y)=>["done","scheduled","cancelled"].indexOf(x[0])-["done","scheduled","cancelled"].indexOf(y[0])).map(([k,l])=>'<button type="button" data-hstat="'+k+'" aria-pressed="'+(top.status===k)+'"'+(k==="done"?' class="okc"':'')+'>'+(top.status===k?J.ok:"")+l+'</button>').join("")+'</div>';
   const v=top.actual||a.actual||(a.day>today()?today():a.day);
   b+='<div'+(done?"":" hidden")+' id="hpLapDone">'+hpFl("Tanggal pelaksanaan",'<span class="v" data-hshow="actual">'+esc(HARI[dow(v)]+", "+dnum(v)+" "+BULAN[mnum(v)]+" "+v.slice(0,4))+'</span>'+J.cal+'<input class="ov" type="date" name="actual" value="'+esc(v)+'" max="'+today()+'" aria-label="Tanggal pelaksanaan">',"cal");
-  if(sums.length)b+='<div class="hlbl">Hasil untuk laporan program</div>'+sums.map(i=>{const val=top.vals?.[i.id]??a.results?.[i.id]??"";return '<div class="hnum"><span class="bd"><b>'+esc(i.name)+'</b><small>'+esc(i.measure)+(val===""?" · belum diketahui":"")+'</small></span><span class="stp"><button type="button" data-hstep="-1" aria-label="Kurangi">−</button><input name="'+esc(i.id)+'" type="number" min="0" step="any" inputmode="decimal" value="'+esc(val)+'" placeholder="–" aria-label="'+esc(i.name)+'"><button type="button" data-hstep="1" aria-label="Tambah">+</button></span></div>';}).join("")+'<p class="hhint">'+J.info+'Biarkan kosong bila belum tahu. Isi 0 hanya jika memang nol.</p>';
-  else b+='<p class="hhint">'+J.info+'Program ini dihitung dari jumlah kegiatan terlaksana; tidak ada angka yang perlu diisi.</p>';
+  if(sums.length)b+='<div class="hlbl">Hasil untuk laporan program</div>'+sums.map(i=>{const val=top.vals?.[i.id]??a.results?.[i.id]??"",def=String(i.definition||"").trim();return '<div class="hnum"><span class="bd"><b>'+esc(i.name)+'</b>'+(def?'<p class="harti">'+esc(def)+'</p>':"")+'<small>'+esc(i.measure)+(val===""?" · belum diketahui":"")+'</small></span><span class="stp"><button type="button" data-hstep="-1" aria-label="Kurangi">−</button><input name="'+esc(i.id)+'" type="number" min="0" step="any" inputmode="decimal" value="'+esc(val)+'" placeholder="-" aria-label="'+esc(i.name)+'"><button type="button" data-hstep="1" aria-label="Tambah">+</button></span></div>';}).join("")+'<p class="hhint">'+J.info+'Biarkan kosong bila belum tahu. Isi 0 hanya jika memang nol.</p>';
+  else b+='<p class="hhint">'+J.info+(p.indicators.some(i=>i.method==="COUNT")?'Program ini dihitung otomatis dari jumlah kegiatan terlaksana; tidak ada angka yang perlu diisi.':'Program ini tidak memerlukan angka per kegiatan; capaian diisi di Laporan bulanan.')+'</p>';
   b+='</div></form>';
   return {body:b,foot:hpBig("Simpan hasil",'data-hsubmit="lapor"')};
 }

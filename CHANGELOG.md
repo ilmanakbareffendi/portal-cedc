@@ -2,6 +2,18 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.7.0] - 2026-12-20
+### Added
+- Tahap 1 indikator mudah dipahami (to-do 40, selaras server `24.3.0`):
+  - Lencana visual **Utama** pada indikator urutan pertama (tanpa mengubah bobot hitungan).
+  - Arti 1 kalimat dan contoh konkret pada kartu indikator di **Lengkapi laporan**, **Program baru**, **Detail kegiatan** (daftar indikator program saat terhubung), dan **Lapor kegiatan** (di bawah indikator yang dijumlah dari laporan kegiatan).
+  - Catatan aturan hitung unik untuk 4 indikator unik (fakultas/institusi/mitra yang sama dua kali dalam sebulan tetap dihitung satu).
+  - Peringatan lunak saat jumlah indikator lebih dari 3 di **Program baru** (tombol **+ Tambah indikator** tetap aktif).
+### Changed
+- Empat istilah teknis sumber realisasi diganti label bahasa Indonesia sehari-hari: **Dihitung otomatis dari jumlah kegiatan**, **Dijumlah dari laporan kegiatan**, **Diisi sendiri tiap bulan**, dan **Tahapan pekerjaan**.
+- Judul pilihan cara terisi di **Program baru** berubah menjadi **Bagaimana angka ini didapat?**, dan label definisi berubah menjadi **Arti indikator (1 kalimat sederhana)**.
+- Indikator otomatis tetap terkunci di **Lengkapi laporan** dengan keterangan jelas asal angkanya dan jumlah kegiatan terlaksana bulan ini.
+
 ## [2.6.5] - 2026-12-19
 ### Changed
 - Transisi dari tombol **Selesai** (dan tombol formulir saat sesi suara) ke formulir diberi jeda napas halus (~440 md) dengan animasi lembar meluncur masuk yang fluid (`cubic-bezier(.22,1,.36,1)`), tombol utama ikut muncul lembut, dan penahan klik tidak sengaja diperpanjang jadi 900 md setelah formulir terbuka.
