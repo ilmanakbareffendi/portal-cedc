@@ -2,6 +2,10 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.7.2] - 2026-12-20
+### Changed
+- Lipatan **Sudah lewat** di **Agenda > Daftar** kini menampilkan semua kegiatan 30 hari terakhir mengikuti filter unit yang dipilih (**Semua unit** atau unit tertentu), dengan tombol **Lapor** tetap hanya muncul pada kegiatan milik unit aktif.
+
 ## [2.7.1] - 2026-12-20
 ### Added
 - Tombol **Ubah indikator** di halaman **Lengkapi laporan** (di samping **Ubah jadwal** untuk PIC unit pemilik) untuk menambah, mengubah, atau menghapus indikator pada program yang sudah ada tanpa membuat program baru; ID indikator lama dipertahankan.
