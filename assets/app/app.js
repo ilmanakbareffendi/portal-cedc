@@ -1791,7 +1791,7 @@ async function hpClick(t,e){
   if(hpPick(t,d,top))return;
   if(d.haud){t.disabled=true;try{await classify(top.id,"report",d.haud,toAgenda());hpBack(1);}finally{t.disabled=false;}return;}
   if(d.hmeet){const a=m.finishMeet(unit,act(top.id),d.hmeet);await persist("activity",a);save();hpRender();if(d.hmeet==="retry")finishLater(a);return;}
-  if(d.hsubmit||d.hact){t.disabled=true;try{if(d.hsubmit)await hpSubmit(d.hsubmit,t,top);else await hpAct(d.hact,t,top);}finally{if(t.isConnected)t.disabled=false;}}
+  if(d.hsubmit||d.hact){if((d.hsubmit||d.hact==="d-batal-ya")&&typeof tnyTahanKirim!=="undefined"&&Date.now()<tnyTahanKirim)return;t.disabled=true;try{if(d.hsubmit)await hpSubmit(d.hsubmit,t,top);else await hpAct(d.hact,t,top);}finally{if(t.isConnected)t.disabled=false;}}
 }
 hpRoot.addEventListener("click",async e=>{
   if(Date.now()<hpNoClick){e.preventDefault();e.stopPropagation();return;}
@@ -2047,7 +2047,7 @@ function hpScreenIn(){
 // program: jawaban membawa {jenis, draf}, aplikasi membuka formulirnya yang sudah terisi; PIC sendiri menekan Terbitkan/Simpan.
 // Percakapan hanya di memori halaman (hilang saat aplikasi ditutup); tidak disimpan di perangkat atau server.
 const TNY_CONTOH=["Kegiatan semua unit minggu ini?","Program mana yang belum dilaporkan bulan ini?","Bantu saya membuat kegiatan baru","Bantu saya membuat program dan indikatornya"];
-let tny={m:[],sibuk:false,sisa:null};
+let tny={m:[],sibuk:false,sisa:null},tnyTahanKirim=0;
 J.tanya=sv('<path d="M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>');
 J.kirim=sv('<path d="M4 12l16-8-6 16-2.5-6.5z"/>');
 const hpTanyaAda=()=>!!(live&&AWAL_APP.app&&!denied);
@@ -2119,6 +2119,8 @@ function tnyCariProgram(q){q=String(q||"").trim();if(!q)return null;const f=s=>S
   return programs().find(p=>p.id.toUpperCase()===q.toUpperCase())||programs().find(p=>f(p.name)===f(q))||null;}
 function tnyBukaDraf(jenis,d){
   if(!d)return;
+  // Cegah klik hantu (phantom click) dari ketukan tombol Selesai/Buka formulir agar tombol Terbitkan/Simpan/Ya, batalkan tidak tertekan sendiri.
+  tnyTahanKirim=Date.now()+650;
   if(!owned()){tny.m.push({r:"b",t:"Hanya PIC unit yang bisa membuat atau mengubah kegiatan dan program. Akun ini hanya bisa melihat.",e:true});hpTanyaGambar();return;}
   if(TNY_LANJUT[jenis]){const c=tnyPeriksa(jenis,d);if(c.galat){tny.m.push({r:"b",t:c.galat,e:true});hpTanyaGambar();return;}tnyPindahUnit(c.unit);TNY_LANJUT[jenis](d,c);return;}
   if(jenis==="program"){
@@ -2407,7 +2409,11 @@ function hpSuaraStop(pesan,buka){
   if(typeof s.sisa==="number")tny.sisaSuara=s.sisa;
   if(pesan)tny.m.push({r:"b",t:pesan,e:/gagal|ditolak|terputus|belum|habis|ditutup/i.test(pesan)});
   hpTanyaGambar();
-  if(buka&&s.draf&&hpTop()?.o==="tanya")tnyBukaDraf(s.draf.jenis,s.draf.draf);
+  if(buka&&s.draf&&hpTop()?.o==="tanya"){
+    // Tunda pembukaan formulir sejenak + tahan tombol kirim 650 md agar jari yang baru terangkat dari tombol Selesai tidak menekan tombol Terbitkan/Simpan di posisi yang sama.
+    tnyTahanKirim=Date.now()+750;
+    const dr=s.draf;setTimeout(()=>{if(hpTop()?.o==="tanya")tnyBukaDraf(dr.jenis,dr.draf);},80);
+  }
 }
 // Panel ditutup atau halaman disembunyikan: hentikan mikrofon.
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&sua)hpSuaraStop("");});
@@ -2416,9 +2422,9 @@ const TNY_STATUS={izin:"Meminta izin mikrofon…",token:"Menyiapkan…",sambung:
 // supaya ketukan tidak hilang saat transkrip masuk dan sesi suara langsung berhenti bersih sebelum formulir terbuka.
 document.addEventListener("pointerdown",e=>{
   if(!sua)return;
-  if(e.target.closest?.('[data-hact="suara-stop"]')){e.preventDefault();hpSuaraStop("",true);return;}
+  if(e.target.closest?.('[data-hact="suara-stop"]')){e.preventDefault();tnyTahanKirim=Date.now()+750;hpSuaraStop("",true);return;}
   const drafBtn=e.target.closest?.('[data-hact="tanya-draf"]');
-  if(drafBtn){e.preventDefault();const x=tny.m[+drafBtn.dataset.i];if(!x)return;sua.draf=null;hpSuaraStop("");tnyBukaDraf(x.j,x.d);}
+  if(drafBtn){e.preventDefault();tnyTahanKirim=Date.now()+750;const x=tny.m[+drafBtn.dataset.i];if(!x)return;sua.draf=null;hpSuaraStop("");setTimeout(()=>{if(hpTop()?.o==="tanya")tnyBukaDraf(x.j,x.d);},80);}
 },true);
 
 // ===== 12_mulai.js
