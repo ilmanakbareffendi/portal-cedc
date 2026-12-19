@@ -768,6 +768,33 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
 .hdind .hcara{display:flex;align-items:flex-start;gap:5px;color:var(--onv);font-size:12px;margin-top:4px;line-height:1.35}
 .hdind .hcara svg{width:13px;height:13px;flex:none;margin-top:1px;color:var(--ol)}
 .hdind .hcara.auto svg{color:var(--s)}
+/* Tahap 2: jenis program, fakultas sasaran, peserta eksternal, kendala, indikator unik */
+.mt4{margin-top:4px}.mt6{margin-top:6px}
+.hlab.jenis{background:var(--pc);border-color:var(--pc);color:var(--p);font-size:12px;padding:3px 10px}
+.hjenis-grp{margin-bottom:10px}
+.hopt{font-weight:400;color:var(--ol);font-size:12.5px}
+.hfak-wrap{gap:6px;margin-bottom:2px}
+.hpes-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hwajib{font-size:11.5px;font-weight:600;color:var(--p);background:var(--pc);border-radius:999px;padding:2px 9px;white-space:nowrap}
+.hpes-list{display:grid;gap:10px;margin-top:10px}
+.hpes-card{background:#fff;border:1px solid var(--hi);border-radius:16px;padding:12px 12px 4px;min-width:0}
+.hpes-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.hpes-top b{font-size:13.5px;font-weight:600;color:var(--on)}
+.hpes-rm{padding:2px 4px!important;font-size:13px!important}
+.hpes-grid{display:grid;gap:0}
+.hpes-grid .fl{margin-bottom:8px}
+.hpes-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.htempel{background:var(--low);border:1px solid var(--olv);border-radius:16px;padding:12px;margin-top:10px;display:grid;gap:8px}
+.htempel .hta{background:#fff}
+.hpes-det{display:grid;gap:6px;margin-top:8px}
+.hpes-row{background:#fff;border:1px solid var(--hi);border-radius:12px;padding:8px 10px}
+.hpes-row b{display:block;font-size:13.5px;font-weight:600;color:var(--on)}
+.hpes-row small{display:block;font-size:12.5px;color:var(--onv);margin-top:2px}
+.hbox .pre{white-space:pre-wrap;margin:4px 0 0;color:var(--on)}
+.hunik-list{background:var(--low);border:1px solid var(--hi);border-radius:12px;padding:9px 11px;margin-top:8px;font-size:12.5px;color:var(--on)}
+.hunik-list b{display:block;font-weight:600;color:var(--p);margin-bottom:4px}
+.hunik-list ul{margin:0;padding-left:18px;display:grid;gap:2px}
+.hunik-list li{color:var(--onv);word-break:break-word}
 
 /* Versi web (900 px ke atas) di atas kerangka HP. (c) CEDC UNPRI.
    Rujukan wajib: "Rujukan visual web portal CEDC" revisi 1 dan 2 (7 Des 2026). */
@@ -933,6 +960,8 @@ body.wide .snack{left:auto;right:24px;bottom:24px;max-width:420px}
 .wide .pgl>.hhint.m0{display:none}
 .wide .hied{display:grid;grid-template-columns:minmax(0,1fr) 200px;column-gap:12px}
 .wide .hied>*{grid-column:1/-1}.wide .hied>.fl:nth-child(1){grid-column:1}.wide .hied>.fl:nth-child(2){grid-column:2}
+.wide .hpes-acts{justify-content:flex-start}
+.wide .hpes-card{padding:14px 14px 6px}
 
 /* Aturan UI 2: baris yang punya aksi = seluruh baris bisa ditekan, dengan umpan balik hover dan fokus */
 .hpr.act,.wti.act{cursor:pointer}

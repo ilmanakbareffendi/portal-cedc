@@ -6,6 +6,7 @@
   "use strict";
   const units=["CARU","IRU","IIU","LAU","TEU","QAU","CEDC"];
   const label={CARU:"CARU",IRU:"Relasi Industri (IRU)",IIU:"Industry Immersion (IIU)",LAU:"Linkage and Alignment (LAU)",TEU:"Training and Entrepreneurship (TEU)",QAU:"Quality Assurance (QAU)",CEDC:"Kepala CEDC (CEDC)"};
+  const getKJ=()=>typeof module!=="undefined"?require("../../sheets/kegiatan_jenis.js"):globalThis.CEDC_KEGIATAN_JENIS;
   const methods={COUNT:"Jumlah kegiatan terlaksana",SUM:"Jumlah nilai per kegiatan",MANUAL:"Angka manual bulanan",STAGE:"Tahap / luaran"};
   const catalogs={
     CARU:[{name:"Campus Hiring",hints:/hiring|rekrutmen/i,example:"Apakah perusahaan ini hanya membedakan pelaksanaan, atau kegiatan punya tujuan dan luaran sendiri?",defs:[["Pelaksanaan hiring","kegiatan","COUNT"],["Peserta hadir","kehadiran","SUM"]]},{name:"Konsultasi Karir",hints:/konsultasi|konseling/i,example:"Apakah ini sesi konsultasi karir atau pelatihan dengan luaran tersendiri?",defs:[["Sesi konsultasi","sesi","COUNT"],["Kehadiran dalam sesi","kehadiran","SUM"]]}],
@@ -73,37 +74,68 @@
     if(program) writable(unit,db.programs.find(p=>p.id===program));
     a.kind=kind;a.program=kind==="report"?program:"";a.published=true;return a;
   };
-  const addProgram=(db,unit,id,name,goal,defs)=>{
+  const addProgram=(db,unit,id,name,goal,defs,activityType="")=>{
     if(!units.includes(unit)) throw new Error("Peran ini hanya dapat membaca.");
     const title=text(name,110);if(!title) throw new Error("Isi nama program.");
     if(db.programs.some(p=>p.unit===unit&&normalize(p.name)===normalize(title))) throw new Error("Nama program ini sudah ada di unit. Pilih program yang terdaftar.");
+    const KJ=getKJ(), actType=text(activityType,30);
+    if(actType&&KJ&&!KJ.adalahJenis(actType)) throw new Error("Jenis kegiatan program tidak valid.");
     const indicators=defs.map((i,n)=>{
       if(!text(i.name)||!text(i.measure)||!Object.hasOwn(methods,i.method)) throw new Error("Isi nama, metode, dan satuan setiap indikator.");
       return {id:id+"-i"+n,name:text(i.name,90),measure:text(i.measure,40),method:i.method,definition:text(i.definition,350)};
     });
     if(new Set(indicators.map(i=>normalize(i.name))).size!==indicators.length) throw new Error("Nama indikator tidak boleh sama.");
-    const p={id,unit,name:title,goal:text(goal,500),indicators};db.programs.push(p);return p;
+    const p={id,unit,name:title,goal:text(goal,500),activityType:actType,indicators};db.programs.push(p);return p;
   };
-  const recordResult=(db,unit,a,status,actual,values)=>{
+  const recordResult=(db,unit,a,status,actual,values,extra={})=>{
     writable(unit,a);
     if(!a.published||a.kind!=="report"||!a.program) throw new Error("Hubungkan kegiatan ke program terlebih dahulu.");
     if(!["scheduled","done","cancelled"].includes(status)) throw new Error("Status tidak valid.");
     if(status==="done"&&!/^\d{4}-\d{2}-\d{2}$/.test(actual)) throw new Error("Isi tanggal aktual kegiatan.");
     const p=db.programs.find(p=>p.id===a.program);writable(unit,p);
+    const KJ=getKJ(), ex=extra&&typeof extra==="object"?extra:{};
+    const kendala=ex.kendala===undefined?(a.kendala||""):text(ex.kendala,1000);
+    const tindakLanjut=ex.tindakLanjut===undefined?(a.tindakLanjut||""):text(ex.tindakLanjut,1000);
+    const fakultas=ex.fakultas===undefined?(Array.isArray(a.fakultas)?a.fakultas.slice():[]):(KJ?KJ.normalisasiFakultasList(ex.fakultas):(Array.isArray(ex.fakultas)?ex.fakultas:[]));
+    const adaEksternal=ex.adaEksternal===undefined?!!a.adaEksternal:!!ex.adaEksternal;
+    let peserta;
+    if(ex.peserta===undefined){
+      peserta=Array.isArray(a.peserta)?a.peserta.slice():[];
+    }else{
+      const nonEmpty=(Array.isArray(ex.peserta)?ex.peserta:[]).filter(x=>x&&typeof x==="object").map(x=>({
+        id:x.id,
+        nama:text(x.nama!==undefined?x.nama:x.full_name,120),
+        instansi:text(x.instansi!==undefined?x.instansi:x.institution,150),
+        jabatan:text(x.jabatan!==undefined?x.jabatan:x.role_title,100)
+      })).filter(x=>x.nama||x.instansi||x.jabatan);
+      if(status==="done"){
+        nonEmpty.forEach(x=>{if(!x.nama||!x.instansi) throw new Error("Setiap peserta eksternal wajib memiliki nama lengkap dan instansi.");});
+        peserta=nonEmpty;
+      }else{
+        peserta=nonEmpty.filter(x=>x.nama&&x.instansi);
+      }
+    }
+    const actType=p.activityType||(KJ&&KJ.dariKatalog?KJ.dariKatalog(p.id):"")||"";
+    if(status==="done"&&(actType==="kunjungan"||adaEksternal===true)&&peserta.length<1){
+      throw new Error("Minimal 1 peserta eksternal (nama lengkap dan instansi) wajib diisi sebelum kegiatan ditandai Terlaksana.");
+    }
     const results={};
     if(status==="done") p.indicators.filter(i=>i.method==="SUM").forEach(i=>{results[i.id]=numeric(values[i.id]);});
-    a.status=status;a.actual=status==="done"?actual:"";a.results=results;return a;
+    a.status=status;a.actual=status==="done"?actual:"";a.results=results;
+    a.kendala=kendala;a.tindakLanjut=tindakLanjut;a.fakultas=fakultas;a.adaEksternal=adaEksternal;a.peserta=peserta;
+    return a;
   };
   const saveReport=(db,unit,p,month,raw,notes)=>{
     writable(unit,p);
     if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error("Pilih bulan laporan.");
+    const KJ=getKJ(), isUnik=i=>!!(KJ&&KJ.adalahIndikatorUnik&&KJ.adalahIndikatorUnik(i.id));
     const values={};
     p.indicators.forEach(i=>{
-      const v=raw[i.id]||{};values[i.id]={
+      const v=raw[i.id]||{}, unik=isUnik(i);values[i.id]={
         target:i.method==="STAGE"?null:numeric(v.target),
-        actual:i.method==="MANUAL"?numeric(v.actual):null,
+        actual:(i.method==="MANUAL"&&!unik)?numeric(v.actual):null,
         stage:i.method==="STAGE"?text(v.stage,180):"",
-        noActivity:(i.method==="COUNT"||i.method==="SUM")&&v.noActivity===true
+        noActivity:(i.method==="COUNT"||i.method==="SUM"||unik)&&v.noActivity===true
       };
     });
     const id=p.id+"@"+month, report={id,program:p.id,unit,month,values,notes:text(notes,1000)};
@@ -113,9 +145,16 @@
   };
   const rollup=(db,p,month,report)=>{
     const eligible=db.activities.filter(a=>a.unit===p.unit&&a.program===p.id&&a.kind==="report"&&a.published&&a.status==="done"&&a.actual.slice(0,7)===month);
+    const KJ=getKJ(), isUnik=i=>!!(KJ&&KJ.adalahIndikatorUnik&&KJ.adalahIndikatorUnik(i.id));
     return p.indicators.map(i=>{
       const x=report?.values[i.id]||{},target=x.target??null,stage=x.stage||"";
       let actual=null, have=null;
+      if(isUnik(i)){
+        const u=KJ.hitungIndikatorUnik(i.id,eligible);
+        actual=eligible.length?u.count:(x.noActivity?0:null);
+        const status=actual!==null?"Lengkap":"Belum dilaporkan";
+        return {...i,target,actual,stage,have:null,eligible:eligible.length,status,ratio:target>0&&status==="Lengkap"&&actual!==null?Math.min(actual/target,1):null,unikItems:u.items};
+      }
       if(i.method==="COUNT") actual=eligible.length||(x.noActivity?0:null);
       if(i.method==="SUM"){
         const known=eligible.map(a=>a.results[i.id]).filter(v=>Number.isFinite(v)&&v>=0);
