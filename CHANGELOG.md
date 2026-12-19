@@ -2,6 +2,10 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.6.2] - 2026-12-19
+### Added
+- Tombol **Ubah kegiatan** di detail kegiatan (di samping Batalkan kegiatan) untuk kegiatan yang sudah terbit dan belum terlaksana. Membuka formulir yang sama dengan yang disiapkan bot; judul, tanggal, jam, tempat, tamu, dan catatan bisa diubah, dan Master Agenda ikut diperbarui. Sebelumnya mengubah hanya bisa lewat Tanya CEDC.
+
 ## [2.6.1] - 2026-12-19
 ### Changed
 - Tanya suara: formulir yang disiapkan bot tidak langsung terbuka dan sesi tidak langsung berakhir; formulir muncul sebagai tombol dan terbuka saat PIC menekan **Selesai** (masukan Ilman: jeda terlalu singkat).

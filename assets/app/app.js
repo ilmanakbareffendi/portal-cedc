@@ -1633,8 +1633,15 @@ function hpDetail(top){
   }
   if(a.status==="cancelled")b+='<div class="hbox">Kegiatan ini dibatalkan.'+(a.published&&live&&(a.source!=="calendar"||a.eventId)?" Acaranya di Master Agenda ikut dibatalkan.":"")+'</div>';
   else if(can&&live&&a.published&&a.kind!=="draft"&&a.status==="scheduled")
-    b+=top.cancel?'<div class="hbox bad"><b>Batalkan kegiatan ini?</b> Acara di Master Agenda ikut dibatalkan'+((a.guests||[]).length?" dan PIC unit tamu menerima email pembatalan":"")+'. Catatan kegiatan tetap ada dengan status Dibatalkan.<div class="hrowr">'+hpAb("Ya, batalkan",'data-hact="d-batal-ya"',true)+hpAb("Tidak jadi",'data-hact="d-batal-tidak"')+'</div></div>':'<button type="button" class="hlink m red" data-hact="d-batal">Batalkan kegiatan</button>';
+    b+=top.cancel?'<div class="hbox bad"><b>Batalkan kegiatan ini?</b> Acara di Master Agenda ikut dibatalkan'+((a.guests||[]).length?" dan PIC unit tamu menerima email pembatalan":"")+'. Catatan kegiatan tetap ada dengan status Dibatalkan.<div class="hrowr">'+hpAb("Ya, batalkan",'data-hact="d-batal-ya"',true)+hpAb("Tidak jadi",'data-hact="d-batal-tidak"')+'</div></div>':'<div class="hrowl"><button type="button" class="hlink m" data-hact="d-ubah">'+J.pen+'Ubah kegiatan</button><button type="button" class="hlink m red" data-hact="d-batal">Batalkan kegiatan</button></div>';
   return {body:b,foot:open&&!calDraft?hpDetailFoot(a,top):""};
+}
+// Buka formulir Buat kegiatan dalam mode ubah (dipakai tombol "Ubah kegiatan" dan bot). d = isian pengganti (boleh kosong).
+function hpBukaUbah(a,d={}){
+  const start=d.start||a.start,dur=Math.max(mins(a.end)-mins(a.start),15),end=d.end||(d.start?tstr(Math.min(mins(start)+dur,23*60+45)):a.end);
+  hdraft={editId:a.id,title:d.title||a.title,day:d.day||a.day,start,end,location:d.location??a.location??"",notes:d.notes??a.notes??"",
+    guests:(d.guests||a.guests||[]).filter(u=>tamuDari(a.unit).includes(u)),wantMeet:false,lapor:false,program:""};
+  hpOpen("buat",null,true);
 }
 function hpDetailFoot(a,top){
   if(!a.published)return "";
@@ -1729,6 +1736,7 @@ async function hpAct(x,t,top){
     "d-link":async()=>{await classify(id,"report",top.sel);},
     "d-report":async()=>{await classify(id,"report","");},
     "d-abaikan":async()=>{await dismiss(id);hpBack(1);},
+    "d-ubah":()=>{if(!related(a)||a.status!=="scheduled")return;tnyPindahUnit(a.unit);hpBukaUbah(a);},
     "d-batal":()=>{top.cancel=true;hpOverlay();},
     "d-batal-tidak":()=>{top.cancel=false;hpOverlay();},
     "d-batal-ya":async()=>{if(!related(a))return;const before=a.status;a.status="cancelled";try{await persist("activity",a);}catch(err){a.status=before;throw err;}top.cancel=false;save();hpRender();snack("Kegiatan dibatalkan.");tnyCatatKegiatan(a,"dibatalkan");}
@@ -2131,12 +2139,7 @@ function tnyPeriksa(jenis,d){
   return {a,unit:a.unit};
 }
 const TNY_LANJUT={
-  ubah:(d,{a})=>{
-    const start=d.start||a.start,dur=Math.max(mins(a.end)-mins(a.start),15),end=d.end||(d.start?tstr(Math.min(mins(start)+dur,23*60+45)):a.end);
-    hdraft={editId:a.id,title:d.title||a.title,day:d.day||a.day,start,end,location:d.location??a.location??"",notes:d.notes??a.notes??"",
-      guests:(d.guests||a.guests||[]).filter(u=>tamuDari(a.unit).includes(u)),wantMeet:false,lapor:false,program:""};
-    hpOpen("buat",null,true);
-  },
+  ubah:(d,{a})=>hpBukaUbah(a,d),
   batal:(d,{a})=>hpOpen("detail",{id:a.id,cancel:true},true),
   lapor:(d,{a})=>{
     const p=prg(a.program),sums=(p?.indicators||[]).filter(i=>i.method==="SUM"),vals={},lewat=[];
