@@ -626,7 +626,7 @@ async function saveReport(p,raw,notes,button,mo=route.m){
     const r=m.saveReport({...db,reports:[...db.reports]},unit,p,mo,raw,notes),old=cloud.get(r.id);
     const rws=m.rollup(db,p,mo,r).map(i=>{const snap=old?.rows?.find(x=>x.id===i.id);if(!snap||i.eligible||!snap.eligible||!["COUNT","SUM"].includes(i.method))return i;return {...i,...snap,ratio:snap.status==="Lengkap"&&i.target>0&&snap.actual!==null?Math.min(snap.actual/i.target,1):null};});
     mergeCloud(await CEDCPilot.bridge(google,"pilotSaveReport",{program:p,report:r,rows:rws,revision:old?.revision||0}));
-    render();snack("Laporan "+p.name+" tersimpan di Google Sheets.");
+    render();snack("Laporan "+p.name+" tersimpan di Google Sheets.");if(typeof tnyCatat==="function")tnyCatat("Tercatat: laporan "+p.id+" ("+p.name+") bulan "+mo+" disimpan.");
   }finally{button.disabled=false;}
 }
 
@@ -1454,7 +1454,7 @@ async function hpPublish(){
   if(f.end<=f.start)throw new Error("Jam selesai harus setelah jam mulai (WIB).");
   if(f.editId)return hpSimpanUbah(f);
   const a=await publishNew(f);
-  hdraft={};
+  hdraft={};tnyCatatKegiatan(a,"terbit");
   hpBack(hs.st.length,()=>{hpGo({s:"agenda",v:hs.v==="bulan"?"hari":hs.v,d:a.day});});
   if(a.meet==="pending")finishLater(a);
   else snack(live?"Agenda terbit di Master Agenda CEDC UNPRI."+(a.guests.length?" Undangan email dikirim ke PIC unit.":""):"Simulasi: agenda terbit.");
@@ -1464,7 +1464,7 @@ async function hpSimpanUbah(f){
   const a=act(f.editId);if(!related(a)||a.status!=="scheduled")throw new Error("Kegiatan ini tidak bisa diubah dari akun atau unit ini.");
   if(!/^\d{4}-\d{2}-\d{2}$/.test(f.day))throw new Error("Pilih tanggal kegiatan.");
   const baru={...a,title:f.title.trim().slice(0,120),day:f.day,start:f.start,end:f.end,location:f.location.trim().slice(0,150),notes:f.notes.trim().slice(0,1000),guests:f.guests.filter(u=>tamuDari(a.unit).includes(u))};
-  await persist("activity",baru);Object.assign(a,baru);save();hdraft={};
+  await persist("activity",baru);Object.assign(a,baru);save();hdraft={};tnyCatatKegiatan(a,"diubah");
   hpBack(hs.st.length,()=>{hpGo({s:"agenda",v:hs.v==="bulan"?"hari":hs.v,d:a.day});});
   snack(live?"Perubahan tersimpan. Master Agenda diperbarui.":"Simulasi: perubahan tersimpan.");
 }
@@ -1588,6 +1588,7 @@ async function hpSaveProgram(top){
   const j=jadwalCek(pdraft.jadwal||{mode:"monthly"},{dibuat:today().slice(0,7)});
   const p=m.addProgram({...db,programs:[...db.programs]},unit,uuid(),pdraft.name,pdraft.goal,pdraft.inds.map(x=>({name:x.name,measure:x.measure,method:x.method,definition:x.definition||""})));
   p.jadwal=j;await persist("program",p);db.programs.push(p);save();pdraft=null;
+  tnyCatat("Tercatat: program "+p.id+" ("+p.name+") disimpan.");
   if(top.from==="buat"){hdraft.program=p.id;hdraft.lapor=true;hpBack(hs.st.length>=2&&hs.st[hs.st.length-2].o==="pilih"?2:1);snack("Program tersimpan dan terpilih.");return;}
   const a=act(top.aid);
   if(a&&related(a)){const u=m.classify(db,unit,{...a},"report",p.id);await persist("activity",u);Object.assign(a,u);save();hpBack(1);snack("Program tersimpan. Kegiatan terhubung ke "+p.name+".");return;}
@@ -1661,7 +1662,7 @@ function hpLapor(top){
 async function hpSaveLapor(form){
   const d=new FormData(form),original=act(form.dataset.id);
   const a=m.recordResult(db,unit,{...original},d.get("status"),d.get("actual"),Object.fromEntries(d));
-  await persist("activity",a);Object.assign(original,a);save();
+  await persist("activity",a);Object.assign(original,a);save();tnyCatatKegiatan(original,a.status==="done"?"dilaporkan terlaksana":a.status==="cancelled"?"dicatat batal":"statusnya disimpan");
   hpBack(1);snack(a.status==="done"?"Hasil tersimpan. Status: Terlaksana.":a.status==="cancelled"?"Kegiatan dicatat dibatalkan.":"Status kegiatan tersimpan.");
 }
 
@@ -1714,7 +1715,7 @@ async function hpAct(x,t,top){
   const id=top?.id,a=id?act(id):null;
   const f={
     cari:()=>hpOpen("cari",{q:""}),akun:()=>hpOpen("akun"),
-    tanya:()=>hpOpen("tanya"),"tanya-contoh":()=>hpTanyaKirim(t.dataset.q),suara:()=>hpSuaraMulai(),"suara-stop":()=>hpSuaraStop(""),"tanya-draf":()=>{const x=tny.m[+t.dataset.i];if(x)tnyBukaDraf(x.j,x.d);},"tanya-cari":()=>{hpOpen("tanya");hpTanyaKirim(t.dataset.q);},
+    tanya:()=>hpOpen("tanya"),"tanya-contoh":()=>hpTanyaKirim(t.dataset.q),suara:()=>hpSuaraMulai(),"suara-stop":()=>hpSuaraStop("",true),"tanya-draf":()=>{const x=tny.m[+t.dataset.i];if(!x)return;if(sua){sua.draf=null;hpSuaraStop("");}tnyBukaDraf(x.j,x.d);},"tanya-cari":()=>{hpOpen("tanya");hpTanyaKirim(t.dataset.q);},
     export:()=>exportBI(),
     scan:async()=>{const r=await CEDCPilot.bridge(google,"portalImporSekarang");snack(r.message);if(r.baru)await loadRecords();},
     pilih:()=>{hpBuatSync($("#hpForm"));hpOpen("pilih");},
@@ -1730,7 +1731,7 @@ async function hpAct(x,t,top){
     "d-abaikan":async()=>{await dismiss(id);hpBack(1);},
     "d-batal":()=>{top.cancel=true;hpOverlay();},
     "d-batal-tidak":()=>{top.cancel=false;hpOverlay();},
-    "d-batal-ya":async()=>{if(!related(a))return;const before=a.status;a.status="cancelled";try{await persist("activity",a);}catch(err){a.status=before;throw err;}top.cancel=false;save();hpRender();snack("Kegiatan dibatalkan.");}
+    "d-batal-ya":async()=>{if(!related(a))return;const before=a.status;a.status="cancelled";try{await persist("activity",a);}catch(err){a.status=before;throw err;}top.cancel=false;save();hpRender();snack("Kegiatan dibatalkan.");tnyCatatKegiatan(a,"dibatalkan");}
   }[x];
   if(f)await f();
 }
@@ -2155,6 +2156,9 @@ const TNY_LANJUT={
     if(lewat.length)tny.m.push({r:"b",t:"Indikator "+lewat.join(", ")+" tidak ada di program "+p.name+", jadi tidak diisi."});
   }
 };
+// 19 Des: setelah PIC menyimpan sesuatu, percakapan Tanya CEDC mencatatnya (dengan kode ref) agar bot ingat pada giliran berikutnya.
+function tnyCatat(t){if(typeof tny!=="undefined"&&tny.m.length){tny.m.push({r:"b",t});hpTanyaGambar();}}
+function tnyCatatKegiatan(a,apa){if(a)tnyCatat("Tercatat: kegiatan \""+a.title+"\" "+apa+" ("+a.day+" pukul "+a.start+"–"+a.end+", kode "+String(a.id).slice(0,8)+").");}
 
 // ===== hp/12b_suara.js
 // Tanya CEDC suara (Gemini 4 Live). (c) CEDC UNPRI. Tahap 3 rancangan 14 Des 2026, dibangun 16 Des.
@@ -2241,6 +2245,9 @@ function tnyPesan(d){
   if(!sua)return;
   if(d.setupComplete){
     sua.st="dengar";sua.siap=true;clearTimeout(sua.tunggu);sua.cout.resume?.().catch(()=>{});
+    // 19 Des: percakapan sebelumnya (ketik dan sesi suara lalu) ikut sebagai konteks, tanpa meminta jawaban.
+    const riw=tny.m.filter(x=>!x.e&&x.t).slice(-12);
+    if(riw.length)try{sua.ws.send(JSON.stringify({clientContent:{turns:riw.map(x=>({role:x.r==="u"?"user":"model",parts:[{text:String(x.t).slice(0,1500)}]})),turnComplete:false}}));}catch{}
     tnyMikMulai(sua);hpTanyaGambar();if(!sua.raf)tnyGelombang();return;
   }
   // Bot memanggil alat (siapkan_kegiatan / siapkan_program): jawab ke Google, akhiri sesi suara, buka formulir terisi.
@@ -2250,10 +2257,11 @@ function tnyPesan(d){
     const jawab=fc.map(f=>{const h=K&&K.bacaPanggilan(f),c=h&&TNY_LANJUT[h.jenis]?tnyPeriksa(h.jenis,h.draf):null;
       if(c&&c.galat){galat=galat||c.galat;return {id:f.id,name:f.name,response:{error:c.galat+" Sampaikan ke PIC."}};}
       if(h&&!hasil)hasil=h;
-      return {id:f.id,name:f.name,response:h?{output:"Formulir sudah terbuka di layar PIC untuk diperiksa. Sesi suara berakhir."}
+      return {id:f.id,name:f.name,response:h?{output:"Formulir sudah disiapkan sebagai tombol di layar PIC (belum terbuka). Tanyakan apakah ada kegiatan lain atau perubahan. Formulir terbuka saat PIC menekan Selesai."}
         :{error:"Formulir belum bisa diisi, yang kurang atau tidak terbaca: "+((K&&K.kurang(f))||"rincian")+". Tanyakan ke PIC lalu panggil lagi."}};});
     try{sua.ws.send(JSON.stringify({toolResponse:{functionResponses:jawab}}));}catch{}
-    if(hasil){tnySelesaiGiliran();tny.m.push({r:"b",t:K.pesanDraf(hasil),d:hasil.draf,j:hasil.jenis});hpSuaraStop("");tnyBukaDraf(hasil.jenis,hasil.draf);}
+    // 19 Des (masukan Ilman): sesi suara TIDAK langsung diakhiri; formulir disiapkan sebagai tombol dan terbuka saat PIC menekan Selesai.
+    if(hasil){tnySelesaiGiliran();tny.m.push({r:"b",t:K.pesanDraf(hasil),d:hasil.draf,j:hasil.jenis});sua.draf=hasil;tnyGambarNanti();}
     else if(galat){tnySelesaiGiliran();tny.m.push({r:"b",t:galat,e:true});tnyGambarNanti();}
     else{tnySelesaiGiliran();tny.m.push({r:"b",t:"Bot mencoba mengisi formulir, tetapi "+((K&&fc[0]&&K.kurang(fc[0]))||"rinciannya")+" belum jelas. Sebutkan lagi, misalnya \"Jumat 19 Desember pukul 10\".",e:true});tnyGambarNanti();}
     return;
@@ -2314,7 +2322,8 @@ function tnyPutar(s,f){
   s.srcs.push(x);x.onended=()=>{const i=s.srcs.indexOf(x);if(i>=0)s.srcs.splice(i,1);};
 }
 function tnyDiam(s){if(!s)return;(s.srcs||[]).forEach(x=>{try{x.stop();}catch{}});s.srcs=[];s.tNext=0;}
-function hpSuaraStop(pesan){
+// buka=true (tombol Selesai): formulir terakhir yang disiapkan bot dibuka setelah sesi berakhir.
+function hpSuaraStop(pesan,buka){
   const s=sua;sua=null;if(!s)return;
   clearTimeout(s.batas);clearTimeout(s.tunggu);cancelAnimationFrame(s.raf);(s.jaga||[]).forEach(clearTimeout);tnyLvMic=0;
   try{s.src?.disconnect();s.rek?.disconnect();s.nol?.disconnect();s.src2?.disconnect();s.sp?.disconnect();}catch{}
@@ -2325,12 +2334,13 @@ function hpSuaraStop(pesan){
   if(typeof s.sisa==="number")tny.sisaSuara=s.sisa;
   if(pesan)tny.m.push({r:"b",t:pesan,e:/gagal|ditolak|terputus|belum|habis|ditutup/i.test(pesan)});
   hpTanyaGambar();
+  if(buka&&s.draf&&hpTop()?.o==="tanya")tnyBukaDraf(s.draf.jenis,s.draf.draf);
 }
 // Panel ditutup atau halaman disembunyikan: hentikan mikrofon.
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&sua)hpSuaraStop("");});
 const TNY_STATUS={izin:"Meminta izin mikrofon…",token:"Menyiapkan…",sambung:"Menyambung…",dengar:"Mendengarkan. Silakan bicara.",bicara:"Tanya CEDC menjawab…"};
 // Selesai bereaksi saat jari menyentuh (bukan menunggu click), supaya tidak hilang bila panel tergambar ulang di tengah ketukan.
-document.addEventListener("pointerdown",e=>{if(sua&&e.target.closest?.('[data-hact="suara-stop"]')){e.preventDefault();hpSuaraStop("");}},true);
+document.addEventListener("pointerdown",e=>{if(sua&&e.target.closest?.('[data-hact="suara-stop"]')){e.preventDefault();hpSuaraStop("",true);}},true);
 
 // ===== 12_mulai.js
 // Mulai: pendengar umum (laci, pencarian HP, filter unit, formulir) dan pemuatan sesi.

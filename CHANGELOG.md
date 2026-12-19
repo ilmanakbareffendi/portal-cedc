@@ -2,6 +2,12 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.6.1] - 2026-12-19
+### Changed
+- Tanya suara: formulir yang disiapkan bot tidak langsung terbuka dan sesi tidak langsung berakhir; formulir muncul sebagai tombol dan terbuka saat PIC menekan **Selesai** (masukan Ilman: jeda terlalu singkat).
+- Tanya suara membawa percakapan sebelumnya (12 pesan terakhir) sebagai konteks.
+- Setelah PIC menerbitkan, mengubah, membatalkan, atau melapor kegiatan, menyimpan program, atau laporan, percakapan Tanya CEDC mencatatnya (dengan kode kegiatan) agar bot ingat.
+
 ## [2.6.0] - 2026-12-18
 ### Added
 - Tanya CEDC bisa menyiapkan perubahan kegiatan yang sudah ada (judul, tanggal, jam, tempat, unit tamu, catatan), pembatalan, lapor hasil kegiatan, dan isi laporan program bulanan, lewat ketik maupun suara. Bot hanya membuka formulir terisi; PIC menekan **Simpan perubahan**, **Ya, batalkan**, **Simpan hasil**, atau **Simpan laporan** sendiri (butuh server 24.1.0).
