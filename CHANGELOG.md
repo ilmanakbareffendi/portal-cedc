@@ -2,6 +2,14 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.6.3] - 2026-12-19
+### Changed
+- Tanya CEDC: tombol suara dipindah ke sebelah kanan kolom ketik dengan lambang Gemini Live (gelombang + kilau).
+- Tanya suara jauh lebih cepat tersambung: pra-muat token diam-diam saat panel dibuka, pra-koneksi ke Google, serta izin mikrofon, worklet audio, dan token berjalan paralel (butuh server 24.2.2).
+- Konteks percakapan pada Tanya suara dikirim rapi lewat server (`botSuara`), bukan `clientContent` mentah saat tersambung, sehingga obrolan terasa lebih luwes dan konsisten.
+### Fixed
+- Bug sesi suara macet setelah membuka formulir dari tombol bot saat bot bicara lalu menyimpan atau kembali: tombol formulir menghentikan sesi suara secara bersih saat disentuh, gelembung transkrip diperbarui di tempat tanpa merusak tombol/gelombang, status `bicara`/`dengar` tidak lagi nyangkut, serta penjaga kesehatan sesi otomatis memulihkan audio atau menutup sesi bila mikrofon/WebSocket terputus.
+
 ## [2.6.2] - 2026-12-19
 ### Added
 - Tombol **Ubah kegiatan** di detail kegiatan (di samping Batalkan kegiatan) untuk kegiatan yang sudah terbit dan belum terlaksana. Membuka formulir yang sama dengan yang disiapkan bot; judul, tanggal, jam, tempat, tamu, dan catatan bisa diubah, dan Master Agenda ikut diperbarui. Sebelumnya mengubah hanya bisa lewat Tanya CEDC.

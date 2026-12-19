@@ -913,15 +913,15 @@ body.wide .snack{left:auto;right:24px;bottom:24px;max-width:420px}
 @keyframes htnd{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 @media (prefers-reduced-motion:reduce){.htnd i{animation:none;opacity:.6}}
 .htnf{display:flex;gap:8px;align-items:center}
-.htnf .hq{min-width:0}
+.htnf .hq{flex:1;min-width:0}
 .htns{background:var(--p);color:#fff}.htns:disabled{opacity:.45}.htns svg.i{width:20px;height:20px}
 .htnp{margin:8px 2px 0;font-size:12px;color:var(--onv);line-height:1.4}
 .tanya-btn{display:flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--pc);background:#fff;color:var(--p);font-weight:600;font-size:14px;flex:none;cursor:pointer}
 .tanya-btn svg.i{width:20px;height:20px}
 .tanya-btn:hover{background:var(--pc)}
 .tanya-btn[hidden]{display:none}
-/* suara */
-.htnm{background:var(--low);color:var(--p)}.htnm:disabled{opacity:.45}
+/* suara (lambang Gemini Live di kanan kolom ketik) */
+.htnm{background:var(--pc);color:var(--p)}.htnm:hover{filter:brightness(.96)}.htnm:disabled{opacity:.45}.htnm svg.i{width:22px;height:22px;stroke-width:2.1}
 .htnv{display:flex;align-items:center;gap:12px;background:var(--pc);border-radius:999px;padding:8px 8px 8px 18px;min-height:52px}
 .htnv .tx{flex:1;font-weight:500;color:var(--on-pc);font-size:14.5px}
 .htnx{border:0;border-radius:999px;background:var(--p);color:#fff;font-weight:600;padding:10px 18px;font-size:14px}
