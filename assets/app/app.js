@@ -100,6 +100,17 @@
     })
   });
   const URUTAN_METODE=Object.freeze(["COUNT","SUM","MANUAL","STAGE"]);
+  const SATUAN_STANDAR=Object.freeze([
+    Object.freeze({grup:"Orang & Peserta",daftar:Object.freeze(["orang","mahasiswa","kehadiran","peserta","responden","dosen","praktisi"])}),
+    Object.freeze({grup:"Kegiatan & Layanan",daftar:Object.freeze(["kegiatan","sesi","batch","pelatihan","audiensi","kunjungan"])}),
+    Object.freeze({grup:"Mitra & Unit",daftar:Object.freeze(["institusi","mitra","fakultas","prodi","unit","kampus","unit usaha"])}),
+    Object.freeze({grup:"Dokumen & Capaian",daftar:Object.freeze(["dokumen","SOP","temuan","peluang","tahap","skor","% lulusan","% responden","bulan"])})
+  ]);
+  const SATUAN_FLAT=SATUAN_STANDAR.reduce((a,g)=>a.concat(g.daftar),[]);
+  const normSat=s=>String(s||"").trim().toLowerCase().replace(/\s+/g," ");
+  const SATUAN_MAP=new Map(SATUAN_FLAT.map(s=>[normSat(s),s]));
+  const daftarSatuan=()=>SATUAN_FLAT.slice();
+  const adalahSatuanStandar=s=>SATUAN_MAP.has(normSat(s));
   const MAKS_INDIKATOR=3;
   const PERINGATAN_MAKS="Disarankan maksimal 3 indikator agar laporan bulanan tetap ringkas.";
   const UNIK=Object.freeze({
@@ -126,7 +137,7 @@
     if(satuan) return "Misalnya: 10 "+satuan;
     return metode(m).contoh;
   };
-  return {METODE,URUTAN_METODE,MAKS_INDIKATOR,PERINGATAN_MAKS,UNIK,metode,labelMetode,labelPendek,ketMetode,otomatis,utama,infoUnik,contohIndikator};
+  return {METODE,URUTAN_METODE,SATUAN_STANDAR,daftarSatuan,adalahSatuanStandar,MAKS_INDIKATOR,PERINGATAN_MAKS,UNIK,metode,labelMetode,labelPendek,ketMetode,otomatis,utama,infoUnik,contohIndikator};
 });
 
 // Tanya CEDC: menyusun kegiatan baru (alat siapkan_kegiatan) + penyaring privasi. (c) CEDC UNPRI.
@@ -1306,8 +1317,8 @@ function hpMeta(a){
   return hpU(a.unit)+(bits.length?' · '+bits.map(esc).join(" · "):"");
 }
 function hpRow(a,opt={}){
-  const can=hpCanLapor(a),hov=can?'<button type="button" class="hab hov" data-hlapor="'+esc(a.id)+'">'+J.ok+'Lapor</button>':'',ck=a.status==="done"?'<span class="hck ok" aria-label="Terlaksana">'+J.ok+'</span>':can?'<button type="button" class="hck" data-hlapor="'+esc(a.id)+'" aria-label="Lapor kegiatan"></button>':'';
-  const row='<div class="hev'+(opt.dim?" dim":"")+(a.status==="cancelled"?" x":"")+'" role="button" tabindex="0" data-hopen-a="'+esc(a.id)+'" style="--c:'+cv(a.unit)+'"><span class="tm"><b>'+hm(a.start)+'</b><small>'+hm(a.end)+'</small></span><span class="ln"></span><span class="bd"><b>'+esc(a.title)+'</b><small>'+hpMeta(a)+(a.status==="cancelled"?' · dibatalkan':'')+'</small></span>'+hov+ck+'</div>';
+  const can=hpCanLapor(a),ck=a.status==="done"?'<span class="hck ok" aria-label="Terlaksana">'+J.ok+'</span>':can?'<button type="button" class="hab hlap-btn" data-hlapor="'+esc(a.id)+'" aria-label="Lapor: '+esc(a.title)+'">Lapor</button>':'';
+  const row='<div class="hev'+(opt.dim?" dim":"")+(a.status==="cancelled"?" x":"")+'" role="button" tabindex="0" data-hopen-a="'+esc(a.id)+'" style="--c:'+cv(a.unit)+'"><span class="tm"><b>'+hm(a.start)+'</b><small>'+hm(a.end)+'</small></span><span class="ln"></span><span class="bd"><b>'+esc(a.title)+'</b><small>'+hpMeta(a)+(a.status==="cancelled"?' · dibatalkan':'')+'</small></span>'+ck+'</div>';
   return can?'<div class="swipe" data-hswipe="'+esc(a.id)+'"><div class="under"><span>'+J.lapor+'Lapor</span></div>'+row+'</div>':row;
 }
 function hpNowLine(){const n=nowMin();return '<div class="hnow"><span>'+tstr(n).replace(":",".")+'</span></div>';}
@@ -1337,7 +1348,7 @@ function hpHari(){
   h+=hpSec("Besok",nx.length?fShort(tm):"")+(nx.length?hpDayList(tm,nx,{dim:true}):'<p class="hnone">Belum ada kegiatan besok.</p>');
   const later=pub().filter(a=>a.day>tm&&a.day<=add(td,7)&&a.status!=="cancelled").length;
   if(later)h+='<button type="button" class="hlink" data-hgo="agenda" data-hv="jadwal">'+later+' kegiatan lain dalam sepekan '+J.chr+'</button>';
-  if(w)return h+'<p class="hhint">'+J.info+(owned()?'Arahkan kursor ke baris untuk Lapor. ':'')+'Klik baris untuk detail.</p></section><aside class="hr">'+hpHariKanan()+'</aside></div>';
+  if(w)return h+'<p class="hhint">'+J.info+(owned()?'Klik Lapor untuk melapor kegiatan. ':'')+'Klik baris untuk detail.</p></section><aside class="hr">'+hpHariKanan()+'</aside></div>';
   return h+'</section>';
 }
 // Aturan UI 2: seluruh baris memicu aksi utamanya (atribut sama dengan tombolnya), bukan hanya tombol.
@@ -1370,7 +1381,7 @@ function hpTindakan(){
 }
 
 // ===== hp/03_agenda.js
-// Versi HP layar 2 "Agenda": pita minggu dengan titik unit, Jadwal/Hari/Minggu/Bulan, saring unit, kolom jam.
+// Versi HP layar 2 "Agenda": pita minggu dengan titik unit, Daftar/Hari/Minggu/Bulan, saring unit, kolom jam.
 // (c) CEDC UNPRI. Memakai lanes() dari 05_kegiatan.js untuk kegiatan bertumpuk.
 let HPX=62,hpH0=7;
 function hpWeekStrip(d){
@@ -1394,7 +1405,7 @@ function hpAgenda(){
   }
   let h='<section class="hpg flush"><div class="ah"><button type="button" class="ahm'+(hpMP?" open":"")+'" data-hmp aria-expanded="'+!!hpMP+'" aria-label="Pilih bulan, sekarang '+fMonth(ym)+'">'+fMonth(ym)+J.chd+'</button><span class="sp"></span>'+hpTanyaBtn()+'<button type="button" class="hib" data-hact="cari" aria-label="Cari">'+J.cari+'</button><button type="button" class="htd" data-hday="'+today()+'" aria-label="Ke hari ini">'+dnum(today())+'</button></div>';
   if(hpMP)h+=hpMonthPick(ym);
-  h+='<div class="hseg" role="group" aria-label="Tampilan">'+HPV.map(x=>'<button type="button" data-hview="'+x+'" aria-pressed="'+(x===v)+'">'+x[0].toUpperCase()+x.slice(1)+'</button>').join("")+'</div>';
+  h+='<div class="hseg" role="group" aria-label="Tampilan">'+HPV.map(x=>'<button type="button" data-hview="'+x+'" aria-pressed="'+(x===v)+'">'+(x==="jadwal"?"Daftar":x[0].toUpperCase()+x.slice(1))+'</button>').join("")+'</div>';
   if(!recordsLoaded)return h+skel(5)+'</section>';
   if(v!=="bulan")h+=hpWeekStrip(d);
   h+=hpChips();
@@ -1441,11 +1452,17 @@ function hpMonth(d){
 }
 function hpJadwal(d){
   const list=pub().filter(a=>a.day>=d&&a.day<=add(d,30)),days=[...new Set(list.map(a=>a.day))].sort();
-  if(!days.length)return '<div class="hpad">'+hpEmpty("Tidak ada kegiatan","Belum ada kegiatan terbit 30 hari mulai "+fShort(d)+".")+'</div>';
-  return '<div class="hpad">'+days.map(x=>hpSec(x===today()?"Hari ini · "+fShort(x):x===add(today(),1)?"Besok · "+fShort(x):fShort(x),onDay(list,x).length+" kegiatan")+hpDayList(x,onDay(list,x),{noNow:x!==today()})).join("")+'</div>';
+  const minD=add(d,-30),past=pub().filter(a=>a.day<d&&a.day>=minD&&hpCanLapor(a)).sort((x,y)=>(y.day+y.start).localeCompare(x.day+x.start));
+  const pastDays=[...new Set(past.map(a=>a.day))].sort((x,y)=>y.localeCompare(x));
+  const fold=past.length?'<details class="hfold"><summary>Sudah lewat, belum dilaporkan ('+past.length+')</summary><div class="hfold-b">'+pastDays.map(x=>{
+    const items=onDay(past,x),late=HPL.dayDiff(x,today());
+    return hpSec(fShort(x)+(late>0?" · lewat "+late+" hari":""),items.length+" kegiatan")+hpDayList(x,items,{noNow:true});
+  }).join("")+'</div></details>':"";
+  if(!days.length)return '<div class="hpad">'+fold+hpEmpty("Tidak ada kegiatan","Belum ada kegiatan terbit 30 hari mulai "+fShort(d)+".")+'</div>';
+  return '<div class="hpad">'+fold+days.map(x=>hpSec(x===today()?"Hari ini · "+fShort(x):x===add(today(),1)?"Besok · "+fShort(x):fShort(x),onDay(list,x).length+" kegiatan")+hpDayList(x,onDay(list,x),{noNow:x!==today()})).join("")+'</div>';
 }
 // Pemilih bulan (masukan Ilman 8 Des): ketuk judul bulan membuka kisi 12 bulan dengan pindah tahun,
-// seperti Google Calendar. Tampilan (Jadwal/Hari/Minggu/Bulan) tidak berubah.
+// seperti Google Calendar. Tampilan (Daftar/Hari/Minggu/Bulan) tidak berubah.
 let hpMP=0;
 function hpMonthPick(ym){
   const y=hpMP,cur=today().slice(0,7);
@@ -1601,7 +1618,8 @@ function hpLengkapi(top){
   const x=hpProgStat(p,mo),can=owned()&&p.unit===unit,from=hs.s==="tindakan"?"Perlu tindakan":"Laporan";
   let b='<button type="button" class="hbk" data-hclose>'+J.back+'<span>'+from+'</span></button><div><div class="hmeta"><span class="hlab">'+(x.k.done?"Lengkap":x.k.filled?"Sebagian":"Belum diisi")+'</span>'+esc(p.unit)+' · '+fMonth(mo)+'</div><h1 class="h1 s">'+esc(p.name)+'</h1>';
   if(p.goal)b+='<p class="hsub">'+esc(p.goal)+'</p>';
-  b+=jadwalInfo(p,mo,can);
+  const jInfo=jadwalInfo(p,mo,can),ubahIndBtn=can?'<button type="button" class="jl" data-hact="program-ubah" data-id="'+esc(p.id)+'">Ubah indikator</button>':"";
+  b+=ubahIndBtn?(jInfo.includes("data-jubah=")?jInfo.replace(/(<button[^>]*data-jubah="[^"]*"[^>]*>Ubah jadwal<\/button>)/,"$1"+ubahIndBtn):jInfo.replace(/<\/div>$/,ubahIndBtn+"</div>")):jInfo;
   b+='<div class="lin"><i style="width:'+(x.k.n?x.k.filled/x.k.n*100:x.r?100:0)+'%"></i></div><p class="hhint m0" id="hpFill">'+x.k.filled+' dari '+x.k.n+' indikator terisi'+(x.r?"":", belum disimpan")+'</p>';
   b+='<div class="hleg">'+hpDot("","sd ok")+'≥ 100%'+hpDot("","sd wt")+'60-99%'+hpDot("","sd lt")+'< 60%'+hpDot("","sd none")+'belum diisi</div>';
   b+='<form id="hpRep" data-hform="laporan" data-id="'+esc(p.id)+'" data-mo="'+mo+'">'+(x.rs.length?x.rs.map((i,idx)=>hpIndCard(i,x.r,can,idx)).join(""):'<p class="hhint">Program ini belum memiliki indikator. Laporan tetap bisa disimpan.</p>');
@@ -1630,8 +1648,8 @@ async function hpSaveReport(form,button){
 }
 
 // ===== hp/06_program.js
-// Versi HP layar 8 "Program baru" (halaman penuh): nama, tujuan, indikator dan cara terisinya.
-// (c) CEDC UNPRI. Dibuka dari Pilih program, Detail kegiatan ("Buat program dari kegiatan ini"), atau Laporan.
+// Versi HP layar 8 "Program baru" / "Ubah program & indikator" (halaman penuh): nama, tujuan, indikator dan cara terisinya.
+// (c) CEDC UNPRI. Dibuka dari Pilih program, Detail kegiatan ("Buat program dari kegiatan ini"), Laporan, atau Lengkapi laporan ("Ubah indikator").
 let pdraft=null;
 const HPIND_FB={
   COUNT:["Dihitung otomatis dari jumlah kegiatan","Tiap kegiatan yang dilaporkan Terlaksana menambah angka 1 secara otomatis."],
@@ -1639,6 +1657,12 @@ const HPIND_FB={
   MANUAL:["Diisi sendiri tiap bulan","Angka diketik langsung oleh PIC di halaman Lengkapi laporan bulanan."],
   STAGE:["Tahapan pekerjaan","Kemajuan ditulis berupa tahapan (mis. draf, review, disahkan) tanpa target angka."]
 };
+const HPSAT_FB=[
+  {grup:"Orang & Peserta",daftar:["orang","mahasiswa","kehadiran","peserta","responden","dosen","praktisi"]},
+  {grup:"Kegiatan & Layanan",daftar:["kegiatan","sesi","batch","pelatihan","audiensi","kunjungan"]},
+  {grup:"Mitra & Unit",daftar:["institusi","mitra","fakultas","prodi","unit","kampus","unit usaha"]},
+  {grup:"Dokumen & Capaian",daftar:["dokumen","SOP","temuan","peluang","tahap","skor","% lulusan","% responden","bulan"]}
+];
 const HPMETHOD=(()=>{
   const CI=globalThis.CEDC_INDIKATOR,order=CI?.URUTAN_METODE||["COUNT","SUM","MANUAL","STAGE"],out={};
   order.forEach(k=>{out[k]=CI?.labelMetode&&CI?.ketMetode?[CI.labelMetode(k),CI.ketMetode(k)]:HPIND_FB[k];});
@@ -1646,31 +1670,78 @@ const HPMETHOD=(()=>{
 })();
 const HPMICON={COUNT:J.sync,SUM:J.sync,MANUAL:J.pen,STAGE:J.flag};
 function hpIsUtama(idx){const CI=globalThis.CEDC_INDIKATOR;return CI?.utama?CI.utama(idx):Number(idx)===0;}
+function hpNormTxt(s){return String(s||"").trim().toLowerCase().replace(/\s+/g," ");}
+function hpSatGroups(){const CI=globalThis.CEDC_INDIKATOR;return CI?.SATUAN_STANDAR?.length?CI.SATUAN_STANDAR:HPSAT_FB;}
+function hpSatMatch(s){
+  const q=hpNormTxt(s);if(!q)return "";
+  for(const g of hpSatGroups()){for(const it of g.daftar){if(hpNormTxt(it)===q)return it;}}
+  return "";
+}
+function hpSatIsCustom(x){
+  if(!x)return false;
+  if(x.customSatuan)return true;
+  const v=String(x.measure||"").trim();
+  return !!v&&!hpSatMatch(v);
+}
+function hpNewIndId(pid,used){
+  let id="";
+  do{
+    const s=String(uuid()).replace(/[^A-Za-z0-9]/g,"").slice(0,8)||String(Date.now()).slice(-8);
+    id=String(pid).slice(0,88)+"-i-"+s;
+  }while(used.has(id));
+  used.add(id);
+  return id;
+}
 function hpProgramStart(from,aid){
   const a=act(aid),name=from==="buat"?hdraft.title:a?.title||"";
-  pdraft={name:"",goal:"",inds:[],open:-1,hint:name,jadwal:{mode:"activity",bulan:[]}};
+  pdraft={editId:"",name:"",goal:"",inds:[],open:-1,hint:name,jadwal:{mode:"activity",bulan:[]}};
   hpOpen("program",{from,aid:aid||""});
+}
+function hpProgramEdit(pid){
+  const p=prg(pid);if(!owned()||!p||p.unit!==unit)return;
+  pdraft={
+    editId:p.id,
+    name:p.name||"",
+    goal:p.goal||"",
+    inds:(p.indicators||[]).map(i=>{
+      const std=hpSatMatch(i.measure);
+      return {id:i.id,name:i.name||"",measure:i.measure||"",method:i.method||"MANUAL",definition:i.definition||"",customSatuan:!!(String(i.measure||"").trim()&&!std),lastStd:std||""};
+    }),
+    open:-1,
+    hint:"",
+    jadwal:JD.baca(p.jadwal)
+  };
+  hpOpen("program",{from:"lengkapi",editId:p.id});
+}
+function hpSatField(x,n){
+  const custom=hpSatIsCustom(x),std=hpSatMatch(x.measure),selId="hpSatSel"+n,inpId="hpSatInp"+n;
+  const opts='<option value="">Pilih satuan standar...</option>'+hpSatGroups().map(g=>'<optgroup label="'+esc(g.grup)+'">'+g.daftar.map(s=>'<option value="'+esc(s)+'"'+(!custom&&std===s?" selected":"")+'>'+esc(s)+'</option>').join("")+'</optgroup>').join("");
+  return '<div class="hsat"><div class="hsat-h"><label for="'+selId+'">Satuan</label><span class="hsat-mode'+(custom?" custom":"")+'">'+(custom?"Tulis satuan sendiri":"Dari daftar standar")+'</span></div>'+
+    '<div class="hsat-row"><select id="'+selId+'" class="hsat-sel" data-hsat-sel aria-label="Satuan standar">'+opts+'</select>'+
+    '<button type="button" class="hsat-lain'+(custom?" on":"")+'" data-hsat-lain="'+n+'" aria-pressed="'+custom+'"><span aria-hidden="true">'+(custom?"&#10003;":"+")+'</span><span>Lainnya</span></button></div>'+
+    (custom?'<div class="hsat-custom"><input id="'+inpId+'" data-hf="measure" maxlength="40" value="'+esc(x.measure)+'" placeholder="Ketik satuan sendiri, mis. artikel, video, beasiswa"><p class="hsat-hint">Gunakan satuan singkat dan jelas (tanpa angka). Klik <b>Lainnya</b> lagi atau pilih dari daftar untuk kembali.</p></div>':'')+
+    '</div>';
 }
 function hpIndEditor(x,n){
   const utamaBadge=hpIsUtama(n)?' <span class="hutama">Utama</span>':"";
   return '<div class="hied" data-hidx="'+n+'">'+hpFl("Nama indikator"+utamaBadge,'<input data-hf="name" maxlength="90" value="'+esc(x.name)+'" placeholder="Misalnya Mahasiswa dilayani">',"big")+
-   hpFl("Satuan",'<input data-hf="measure" maxlength="40" value="'+esc(x.measure)+'" placeholder="orang, sesi, perusahaan">')+
+   hpSatField(x,n)+
    '<div class="hlbl">Bagaimana angka ini didapat?</div><div role="radiogroup" aria-label="Bagaimana angka ini didapat?">'+Object.entries(HPMETHOD).map(([k,[t,s]])=>'<button type="button" class="hrad'+(x.method===k?" on":"")+'" data-hmethod="'+k+'" role="radio" aria-checked="'+(x.method===k)+'"><span class="o"></span><span><b>'+esc(t)+'</b><small>'+esc(s)+'</small></span></button>').join("")+'</div>'+
    hpFl("Arti indikator (1 kalimat sederhana)",'<input data-hf="definition" maxlength="350" value="'+esc(x.definition)+'" placeholder="Misalnya: Berapa mahasiswa yang mengikuti konsultasi karier bulan ini">')+
    '<div class="hrowr"><button type="button" class="hlink m" data-hindrm="'+n+'">Hapus indikator</button><button type="button" class="hab" data-hindopen="-1">Selesai</button></div></div>';
 }
 function hpProgram(top){
   if(!owned()||!pdraft)return null;
-  const CI=globalThis.CEDC_INDIKATOR,maksInd=CI?.MAKS_INDIKATOR||3;
+  const isEdit=!!pdraft.editId,CI=globalThis.CEDC_INDIKATOR,maksInd=CI?.MAKS_INDIKATOR||3;
   const warnMaks=pdraft.inds.length>maksInd?'<div class="hwarn hsoft" role="status">'+J.info+'<span>'+esc(CI?.PERINGATAN_MAKS||"Disarankan maksimal 3 indikator agar laporan bulanan tetap ringkas.")+'</span></div>':"";
-  const sug=m.suggestions(unit,pdraft.name||pdraft.hint),a=act(top.aid);
-  let b='<div class="hfh"><button type="button" class="hib" data-hclose aria-label="Tutup">'+J.x+'</button><h1 class="h2">Program baru</h1><span class="hfx">'+esc(unit)+(a?' · dibuka dari '+esc(a.title):top.from==="buat"&&hdraft.title?' · dibuka dari '+esc(hdraft.title):'')+'</span></div><form id="hpProg" data-hform="program" autocomplete="off"><div class="pgw"><div class="pgl">';
+  const sug=!isEdit?m.suggestions(unit,pdraft.name||pdraft.hint):null,a=!isEdit?act(top.aid):null;
+  let b='<div class="hfh"><button type="button" class="hib" data-hclose aria-label="Tutup">'+J.x+'</button><h1 class="h2">'+(isEdit?"Ubah program &amp; indikator":"Program baru")+'</h1><span class="hfx">'+esc(unit)+(isEdit?' · ubah indikator':a?' · dibuka dari '+esc(a.title):top.from==="buat"&&hdraft.title?' · dibuka dari '+esc(hdraft.title):'')+'</span></div><form id="hpProg" data-hform="program" autocomplete="off"><div class="pgw"><div class="pgl">';
   if(a)b+='<p class="hhint m0">Setelah disimpan, kegiatan <b>'+esc(a.title)+'</b> langsung terhubung ke program ini.</p>';
-  else if(top.from==="buat")b+='<p class="hhint m0">Setelah disimpan, Anda kembali ke kegiatan baru dengan program ini terpilih.</p>';
+  else if(!isEdit&&top.from==="buat")b+='<p class="hhint m0">Setelah disimpan, Anda kembali ke kegiatan baru dengan program ini terpilih.</p>';
   b+=hpFl("Nama program",'<input name="name" required maxlength="110" value="'+esc(pdraft.name)+'" placeholder="Misalnya Konsultasi Karir Mahasiswa">',"big");
   b+=hpFl("Tujuan atau luaran (opsional)",'<input name="goal" maxlength="500" value="'+esc(pdraft.goal)+'">');
-  b+=miripBox(pdraft.name||pdraft.hint)+jadwalFields(pdraft.jadwal);
-  b+='<div class="hsug" id="hpPSug">'+(sug?'<b>Contoh unit:</b> '+esc(sug.name)+'. '+esc(sug.example):'Sebutkan luaran agar indikatornya bisa dibedakan.')+(sug&&!pdraft.inds.length?'<br><button type="button" class="hlink m" data-hact="pakai-contoh">Pakai contoh indikator</button>':'')+'</div>';
+  b+=(isEdit?"":miripBox(pdraft.name||pdraft.hint))+jadwalFields(pdraft.jadwal);
+  if(!isEdit)b+='<div class="hsug" id="hpPSug">'+(sug?'<b>Contoh unit:</b> '+esc(sug.name)+'. '+esc(sug.example):'Sebutkan luaran agar indikatornya bisa dibedakan.')+(sug&&!pdraft.inds.length?'<br><button type="button" class="hlink m" data-hact="pakai-contoh">Pakai contoh indikator</button>':'')+'</div>';
   if(a)b+='<div class="wcard pdk"><div class="hrl">Dari kegiatan</div><div class="hev" style="--c:'+cv(a.unit)+'"><span class="ln"></span><span class="bd"><b>'+esc(a.title)+'</b><small>'+esc(fShort(a.day))+' · otomatis terhubung</small></span></div></div>';
   b+='</div><div class="pgr">'+hpSec("Indikator",pdraft.inds.length)+'<div id="hpInds">'+pdraft.inds.map((x,n)=>{
     if(n===pdraft.open)return hpIndEditor(x,n);
@@ -1680,14 +1751,48 @@ function hpProgram(top){
   b+=warnMaks;
   b+='<button type="button" class="hlink" data-hact="ind-tambah">'+J.plus+'Tambah indikator</button>';
   b+=pdraft.inds.length?"":'<p class="hhint">Indikator boleh ditambah nanti. Program tanpa indikator tetap bisa dilaporkan.</p>';
-  return {body:b+'</div></div></form>',foot:(hpW()?'<span class="hfn">'+(a?"Setelah disimpan, kegiatan ini langsung terhubung ke program.":top.from==="buat"?"Setelah disimpan, Anda kembali ke kegiatan dengan program ini terpilih.":"Program tampil di Laporan "+esc(unit)+" mulai bulan ini.")+'</span>':'')+hpBig("Simpan program",'data-hsubmit="program"')};
+  const footNote=isEdit?"Perubahan program dan indikator berlaku di laporan bulanan.":a?"Setelah disimpan, kegiatan ini langsung terhubung ke program.":top.from==="buat"?"Setelah disimpan, Anda kembali ke kegiatan dengan program ini terpilih.":"Program tampil di Laporan "+esc(unit)+" mulai bulan ini.";
+  return {body:b+'</div></div></form>',foot:(hpW()?'<span class="hfn">'+footNote+'</span>':'')+hpBig(isEdit?"Simpan perubahan":"Simpan program",'data-hsubmit="program"')};
 }
 function hpProgSync(form){
   const d=new FormData(form);pdraft.name=d.get("name")||"";pdraft.goal=d.get("goal")||"";if($(".jd",form))pdraft.jadwal=jadwalMentah(form);
-  $$(".hied",form).forEach(el=>{const x=pdraft.inds[+el.dataset.hidx];if(x)$$("[data-hf]",el).forEach(i=>{x[i.dataset.hf]=i.value;});});
+  $$(".hied",form).forEach(el=>{
+    const x=pdraft.inds[+el.dataset.hidx];if(!x)return;
+    $$("[data-hf]",el).forEach(i=>{x[i.dataset.hf]=i.value;});
+    const sel=$("[data-hsat-sel]",el),inp=$('[data-hf="measure"]',el);
+    if(inp)x.measure=inp.value;
+    else if(sel)x.measure=sel.value;
+  });
 }
 async function hpSaveProgram(top){
   const form=$("#hpProg");if(form)hpProgSync(form);
+  if(pdraft.editId){
+    const existing=prg(pdraft.editId);
+    if(!owned()||!existing||existing.unit!==unit)throw new Error("Hanya PIC unit pemilik yang bisa mengubah program ini.");
+    const name=String(pdraft.name||"").trim().slice(0,110);
+    if(!name)throw new Error("Isi nama program.");
+    if(db.programs.some(x=>x.unit===existing.unit&&x.id!==existing.id&&hpNormTxt(x.name)===hpNormTxt(name)))throw new Error("Nama program ini sudah ada di unit. Pilih program yang terdaftar.");
+    if(pdraft.inds.length>16)throw new Error("Maksimal 16 indikator.");
+    const usedIds=new Set(pdraft.inds.map(x=>x.id).filter(Boolean));
+    const indicators=pdraft.inds.map(x=>{
+      const iname=String(x.name||"").trim().slice(0,90),imeasure=String(x.measure||"").trim().slice(0,40),idef=String(x.definition||"").trim().slice(0,350);
+      if(!iname||!imeasure||!Object.hasOwn(HPMETHOD,x.method))throw new Error("Isi nama, satuan, dan metode setiap indikator.");
+      const id=x.id&&/^[A-Za-z0-9-]{1,100}$/.test(x.id)?x.id:hpNewIndId(existing.id,usedIds);
+      return {id,name:iname,measure:imeasure,method:x.method,definition:idef};
+    });
+    if(new Set(indicators.map(i=>hpNormTxt(i.name))).size!==indicators.length)throw new Error("Nama indikator tidak boleh sama.");
+    const j=jadwalCek(pdraft.jadwal||existing.jadwal||{mode:"activity"},JD.baca(existing.jadwal));
+    const updated={...existing,id:existing.id,unit:existing.unit,name,goal:String(pdraft.goal||"").trim().slice(0,500),jadwal:j,indicators};
+    if(existing.revision!==undefined)updated.revision=existing.revision;
+    const saved=await persist("program",updated);
+    const next=saved?.record?{...updated,...saved.record}:updated;
+    if(saved?.revision!==undefined)next.revision=saved.revision;
+    const at=db.programs.findIndex(x=>x.id===existing.id);
+    if(at>=0)db.programs[at]=next;else db.programs.push(next);
+    save();pdraft=null;
+    tnyCatat("Tercatat: program "+next.id+" ("+next.name+") diperbarui.");
+    hpBack(1);snack("Perubahan program dan indikator tersimpan.");return;
+  }
   const j=jadwalCek(pdraft.jadwal||{mode:"monthly"},{dibuat:today().slice(0,7)});
   const p=m.addProgram({...db,programs:[...db.programs]},unit,uuid(),pdraft.name,pdraft.goal,pdraft.inds.map(x=>({name:x.name,measure:x.measure,method:x.method,definition:x.definition||""})));
   p.jadwal=j;await persist("program",p);db.programs.push(p);save();pdraft=null;
@@ -1711,6 +1816,7 @@ function hpStatusLine(a){
   if(a.status==="done")return '<span class="hlab ok">Terlaksana'+(a.actual?" · "+fShort(a.actual):"")+'</span>';
   if(a.status==="cancelled")return '<span class="hlab">Dibatalkan</span>';
   if(!a.published&&a.kind!=="draft")return '<span class="hlab">Belum terbit</span>';
+  if(hpCanLapor(a)&&a.day<today()){const late=HPL.dayDiff(a.day,today());return '<span class="hlab"><em class="late">Belum dilaporkan'+(late>0?' · lewat '+late+' hari':'')+'</em></span>';}
   return '<span class="hlab">'+(a.kind==="draft"?"Draf":types[a.kind])+'</span>';
 }
 function hpProgIndBox(p){
@@ -1847,8 +1953,9 @@ async function hpAct(x,t,top){
     "pilih-nanti":()=>{hdraft.program="";hdraft.lapor=true;hpBack(1);},
     "program-baru":()=>hpProgramStart(top?.o==="pilih"?"buat":"laporan"),
     "program-dari":()=>hpProgramStart("detail",id),
-    "pakai-contoh":()=>{hpProgSync($("#hpProg"));const s=m.suggestions(unit,pdraft.name||pdraft.hint);if(s&&!pdraft.inds.length){pdraft.inds=s.defs.map(([n,me,mt])=>({name:n,measure:me,method:mt,definition:""}));pdraft.open=-1;hpOverlay();}},
-    "ind-tambah":()=>{hpProgSync($("#hpProg"));pdraft.inds.push({name:"",measure:"",method:"MANUAL",definition:""});pdraft.open=pdraft.inds.length-1;hpOverlay();$('.hied [data-hf="name"]')?.focus();},
+    "program-ubah":()=>hpProgramEdit(t.dataset.id||id),
+    "pakai-contoh":()=>{hpProgSync($("#hpProg"));const s=m.suggestions(unit,pdraft.name||pdraft.hint);if(s&&!pdraft.inds.length){pdraft.inds=s.defs.map(([n,me,mt])=>{const std=hpSatMatch(me);return {name:n,measure:me,method:mt,definition:"",customSatuan:!!(me&&!std),lastStd:std||""};});pdraft.open=-1;hpOverlay();}},
+    "ind-tambah":()=>{hpProgSync($("#hpProg"));pdraft.inds.push({name:"",measure:"",method:"MANUAL",definition:"",customSatuan:false,lastStd:""});pdraft.open=pdraft.inds.length-1;hpOverlay();$('.hied [data-hf="name"]')?.focus();},
     "d-agenda":async()=>{await classify(id,"agenda");},
     "d-link":async()=>{await classify(id,"report",top.sel);},
     "d-report":async()=>{await classify(id,"report","");},
@@ -1876,6 +1983,7 @@ function hpPick(t,d,top){
   if(d.hpick!==undefined){top.sel=d.hpick;hpOverlay();return true;}
   if(d.hseg!==undefined){top.seg=d.hseg;hpOverlay();return true;}
   if(d.hsel!==undefined){top.sel=d.hsel;hpOverlay();return true;}
+  if(d.hsatLain!==undefined){hpProgSync($("#hpProg"));const idx=+t.closest(".hied").dataset.hidx,x=pdraft.inds[idx];if(x){const cur=hpSatIsCustom(x);if(cur){x.customSatuan=false;x.measure=x.lastStd||"";}else{const std=hpSatMatch(x.measure);if(std)x.lastStd=std;x.customSatuan=true;x.measure=std?"":x.measure;}hpOverlay();if(x.customSatuan)$('.hied[data-hidx="'+idx+'"] [data-hf="measure"]')?.focus();}return true;}
   if(d.hmethod!==undefined){hpProgSync($("#hpProg"));pdraft.inds[+t.closest(".hied").dataset.hidx].method=d.hmethod;hpOverlay();return true;}
   if(d.hindopen!==undefined){hpProgSync($("#hpProg"));pdraft.open=+d.hindopen;hpOverlay();return true;}
   if(d.hindrm!==undefined){hpProgSync($("#hpProg"));pdraft.inds.splice(+d.hindrm,1);pdraft.open=-1;hpOverlay();return true;}
@@ -1925,6 +2033,15 @@ hpRoot.addEventListener("input",e=>{
   else if(f?.id==="hpProg"&&e.target.name==="name"){pdraft.name=e.target.value;}
   else if(f?.id==="hpLap"){hpLaporSync(top);const s=e.target.parentElement.querySelector('[data-hshow="actual"]');if(s&&e.target.value){const v=e.target.value;s.textContent=HARI[dow(v)]+", "+dnum(v)+" "+BULAN[mnum(v)]+" "+v.slice(0,4);}}
   else if(e.target.id==="hpQ"&&top){top.q=e.target.value;$("#hpQres").innerHTML=hpCariHasil(fold(top.q.trim()));clearTimeout(hpQT);hpQT=setTimeout(hpReplace,400);}
+});
+hpRoot.addEventListener("change",e=>{
+  const f=e.target.form;
+  if(f?.id==="hpProg"&&e.target.matches("[data-hsat-sel]")){
+    const el=e.target.closest(".hied"),x=el&&pdraft?.inds[+el.dataset.hidx];if(!x)return;
+    hpProgSync(f);
+    if(e.target.value){x.measure=e.target.value;x.lastStd=e.target.value;x.customSatuan=false;}
+    hpOverlay();
+  }
 });
 // Kotak tanggal/jam: ketuk di mana saja membuka pemilih bawaan HP.
 hpRoot.addEventListener("click",e=>{const i=e.target.closest(".fl")?.querySelector("input.ov");if(i&&e.target!==i&&!e.target.closest("label input.ov")&&!e.target.closest(".tv")){try{i.showPicker?.();}catch{}}});
@@ -2006,7 +2123,7 @@ function hpHariKanan(){
 /* Agenda: kepala tanggal dan tampilan */
 function hpAgendaHead(v,d){
   const lbl=v==="bulan"?"":v==="hari"?fDay(d):"Minggu "+hpIsoWeek(d);
-  return '<div class="wah"><button type="button" class="hob" data-hday="'+today()+'">Hari ini</button><button type="button" class="hib" data-hshift="-1" aria-label="Sebelumnya">'+J.back+'</button><button type="button" class="hib" data-hshift="1" aria-label="Berikutnya">'+J.chr+'</button><h1 class="wat">'+fMonth(d.slice(0,7))+'</h1><span class="wwn">'+esc(lbl)+'</span><span class="sp"></span><div class="hseg wseg" role="group" aria-label="Tampilan">'+HPV.map(x=>'<button type="button" data-hview="'+x+'" aria-pressed="'+(x===v)+'">'+x[0].toUpperCase()+x.slice(1)+'</button>').join("")+'</div></div>';
+  return '<div class="wah"><button type="button" class="hob" data-hday="'+today()+'">Hari ini</button><button type="button" class="hib" data-hshift="-1" aria-label="Sebelumnya">'+J.back+'</button><button type="button" class="hib" data-hshift="1" aria-label="Berikutnya">'+J.chr+'</button><h1 class="wat">'+fMonth(d.slice(0,7))+'</h1><span class="wwn">'+esc(lbl)+'</span><span class="sp"></span><div class="hseg wseg" role="group" aria-label="Tampilan">'+HPV.map(x=>'<button type="button" data-hview="'+x+'" aria-pressed="'+(x===v)+'">'+(x==="jadwal"?"Daftar":x[0].toUpperCase()+x.slice(1))+'</button>').join("")+'</div></div>';
 }
 // Kolom pekan: 7 hari, atau 5 hari kerja saat panel kanan terbuka (rujukan web).
 function hpWeekDays(d){const t=hpTop(),side=hpW()&&t&&!HPFULL.includes(t.o),cl=document.body.classList,room=innerWidth-(side?parseInt(document.body.style.getPropertyValue("--pw"))||440:0)-(cl.contains("rail")?88:272);/* sama dengan hpLayout (aturan UI 1) */return Array.from({length:side&&room<1100?5:7},(_,i)=>add(monStart(d),i));}
