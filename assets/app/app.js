@@ -2117,10 +2117,11 @@ async function hpTanyaKirim(q){
 // nama program unit ini; yang tidak dikenal dibiarkan kosong (PIC memilih sendiri).
 function tnyCariProgram(q){q=String(q||"").trim();if(!q)return null;const f=s=>String(s||"").toLowerCase().replace(/\s+/g," ").trim();
   return programs().find(p=>p.id.toUpperCase()===q.toUpperCase())||programs().find(p=>f(p.name)===f(q))||null;}
-function tnyBukaDraf(jenis,d){
+function tnyBukaDraf(jenis,d,dariSuara){
   if(!d)return;
-  // Cegah klik hantu (phantom click) dari ketukan tombol Selesai/Buka formulir agar tombol Terbitkan/Simpan/Ya, batalkan tidak tertekan sendiri.
-  tnyTahanKirim=Date.now()+650;
+  // Cegah klik hantu (phantom click) agar tombol Terbitkan/Simpan/Ya, batalkan tidak tertekan sendiri.
+  // Dari suara (Selesai/tombol draf) ditahan lebih lama (900 md) agar benar-benar aman dari sentuhan jari.
+  tnyTahanKirim=Math.max(tnyTahanKirim,Date.now()+(dariSuara?900:450));
   if(!owned()){tny.m.push({r:"b",t:"Hanya PIC unit yang bisa membuat atau mengubah kegiatan dan program. Akun ini hanya bisa melihat.",e:true});hpTanyaGambar();return;}
   if(TNY_LANJUT[jenis]){const c=tnyPeriksa(jenis,d);if(c.galat){tny.m.push({r:"b",t:c.galat,e:true});hpTanyaGambar();return;}tnyPindahUnit(c.unit);TNY_LANJUT[jenis](d,c);return;}
   if(jenis==="program"){
@@ -2397,7 +2398,34 @@ function tnyPutar(s,f){
   s.srcs.push(x);x.onended=()=>{const i=s.srcs.indexOf(x);if(i>=0)s.srcs.splice(i,1);};
 }
 function tnyDiam(s){if(!s)return;(s.srcs||[]).forEach(x=>{try{x.stop();}catch{}});s.srcs=[];s.tNext=0;}
-// buka=true (tombol Selesai): formulir terakhir yang disiapkan bot dibuka setelah sesi berakhir.
+// Transisi halus saat membuka formulir dari sesi suara (Selesai atau tombol formulir):
+// memberi jeda napas (~420 md) agar jari benar-benar terangkat dan tidak salah tekan tombol Terbitkan/Simpan,
+// lalu lembar formulir meluncur masuk dengan gerak fluid.
+function tnyBukaHalus(jenis,draf,jeda=420){
+  tnyTahanKirim=Date.now()+jeda+900;
+  const mulai=()=>{
+    if(hpTop()?.o!=="tanya")return;
+    const buka=()=>{
+      if(hpTop()?.o!=="tanya")return;
+      tnyBukaDraf(jenis,draf,true);
+      const box=HPFULL.includes(hpTop()?.o)?hpFull:hpSheet;
+      if(box&&!box.hidden&&typeof hpAnim==="function"){
+        const masuk=hpW()?[{transform:"translateX(28px)",opacity:.25},{transform:"none",opacity:1}]
+          :[{transform:"translateY(56px)",opacity:.25},{transform:"none",opacity:1}];
+        hpAnim(box,masuk,300,"cubic-bezier(.22,1,.36,1)").then(()=>{if(box===hpSheet)hpSheetReset();else box.getAnimations?.().forEach(a=>a.cancel());});
+        const ft=$(".hs-f .hbig",box);
+        if(ft)hpAnim(ft,[{opacity:.35,transform:"translateY(6px)"},{opacity:1,transform:"none"}],320,"cubic-bezier(.22,1,.36,1)").then(()=>ft.getAnimations?.().forEach(a=>a.cancel()));
+      }
+    };
+    if(!hpSheet.hidden&&typeof hpAnim==="function"){
+      const keluar=hpW()?[{opacity:1,transform:"none"},{opacity:.7,transform:"translateX(14px)"}]
+        :[{opacity:1,transform:"none"},{opacity:.75,transform:"translateY(20px)"}];
+      hpAnim(hpSheet,keluar,180,"cubic-bezier(.4,0,1,1)").then(()=>{hpSheetReset();buka();});
+    }else buka();
+  };
+  setTimeout(mulai,Math.max(0,jeda-180));
+}
+// buka=true (tombol Selesai): formulir terakhir yang disiapkan bot dibuka halus setelah sesi berakhir.
 function hpSuaraStop(pesan,buka){
   const s=sua;sua=null;if(!s)return;
   clearTimeout(s.batas);clearTimeout(s.tunggu);clearTimeout(tnyRT);tnyRT=0;cancelAnimationFrame(s.raf);(s.jaga||[]).forEach(clearTimeout);tnyLvMic=0;tnyPraBatal();
@@ -2409,11 +2437,7 @@ function hpSuaraStop(pesan,buka){
   if(typeof s.sisa==="number")tny.sisaSuara=s.sisa;
   if(pesan)tny.m.push({r:"b",t:pesan,e:/gagal|ditolak|terputus|belum|habis|ditutup/i.test(pesan)});
   hpTanyaGambar();
-  if(buka&&s.draf&&hpTop()?.o==="tanya"){
-    // Tunda pembukaan formulir sejenak + tahan tombol kirim 650 md agar jari yang baru terangkat dari tombol Selesai tidak menekan tombol Terbitkan/Simpan di posisi yang sama.
-    tnyTahanKirim=Date.now()+750;
-    const dr=s.draf;setTimeout(()=>{if(hpTop()?.o==="tanya")tnyBukaDraf(dr.jenis,dr.draf);},80);
-  }
+  if(buka&&s.draf&&hpTop()?.o==="tanya")tnyBukaHalus(s.draf.jenis,s.draf.draf,440);
 }
 // Panel ditutup atau halaman disembunyikan: hentikan mikrofon.
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&sua)hpSuaraStop("");});
@@ -2422,9 +2446,9 @@ const TNY_STATUS={izin:"Meminta izin mikrofon…",token:"Menyiapkan…",sambung:
 // supaya ketukan tidak hilang saat transkrip masuk dan sesi suara langsung berhenti bersih sebelum formulir terbuka.
 document.addEventListener("pointerdown",e=>{
   if(!sua)return;
-  if(e.target.closest?.('[data-hact="suara-stop"]')){e.preventDefault();tnyTahanKirim=Date.now()+750;hpSuaraStop("",true);return;}
+  if(e.target.closest?.('[data-hact="suara-stop"]')){e.preventDefault();tnyTahanKirim=Date.now()+1400;hpSuaraStop("",true);return;}
   const drafBtn=e.target.closest?.('[data-hact="tanya-draf"]');
-  if(drafBtn){e.preventDefault();tnyTahanKirim=Date.now()+750;const x=tny.m[+drafBtn.dataset.i];if(!x)return;sua.draf=null;hpSuaraStop("");setTimeout(()=>{if(hpTop()?.o==="tanya")tnyBukaDraf(x.j,x.d);},80);}
+  if(drafBtn){e.preventDefault();tnyTahanKirim=Date.now()+1200;const x=tny.m[+drafBtn.dataset.i];if(!x)return;sua.draf=null;hpSuaraStop("");tnyBukaHalus(x.j,x.d,260);}
 },true);
 
 // ===== 12_mulai.js
