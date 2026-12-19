@@ -2,6 +2,10 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.6.4] - 2026-12-19
+### Fixed
+- Bug di HP saat menekan **Selesai** setelah bot menyiapkan formulir: jari yang baru terangkat dari tombol **Selesai** sempat memicu klik hantu (*phantom click*) ke tombol **Terbitkan / Simpan** yang posisinya sama di dasar layar, sehingga kegiatan langsung terbit tanpa konfirmasi PIC. Kini pembukaan formulir ditunda sejenak (80 md) dan klik ditahan 500 md (`hpNoClick`), sehingga PIC selalu memeriksa dan menekan tombol konfirmasi sendiri.
+
 ## [2.6.3] - 2026-12-19
 ### Changed
 - Tanya CEDC: tombol suara dipindah ke sebelah kanan kolom ketik dengan lambang Gemini Live (gelombang + kilau).
