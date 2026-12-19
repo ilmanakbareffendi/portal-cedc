@@ -542,6 +542,7 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
 .hp-full{animation:hpr .22s var(--ease)}
 @keyframes hpr{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.hp button,.hp a,.hev,.hp-sheet{transition:none}.hp-full{animation:none}}
+.hrowl{display:flex;gap:20px;flex-wrap:wrap;align-items:center}
 
 /* Versi HP: layar Hari ini, Perlu tindakan, Agenda, Laporan. (c) CEDC UNPRI. */
 /* Hari ini */
