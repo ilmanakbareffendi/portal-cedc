@@ -2,6 +2,16 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.8.0] - 2026-12-20
+### Added
+- Tahap 2 Lapor Kegiatan, Peserta Eksternal, Fakultas Sasaran, dan Indikator Unik Otomatis (to-do 41, selaras server `24.4.0`):
+  - Lima jenis kegiatan utama program (`acara`, `kunjungan`, `rapat`, `layanan`, `dokumen`) di formulir **Program baru** dan **Ubah program & indikator**.
+  - Isian **Lapor kegiatan** sesuai jenis program: pemilihan 9 fakultas sasaran resmi UNPRI, daftar peserta eksternal wajib (nama lengkap, instansi, jabatan opsional; tanpa nomor HP/email) untuk jenis kunjungan atau saat saklar peserta eksternal diaktifkan, tombol **+ Tambah peserta**, dan **Tempel daftar** untuk menempel daftar dari WhatsApp atau tabel.
+  - Kolom opsional **Kendala** dan **Tindak lanjut** pada **Lapor kegiatan**, tampil di **Detail kegiatan** khusus untuk PIC unit pemilik, Admin, atau Analis.
+  - Empat indikator unik (`IRU-P01-i2`, `IRU-P02-i2`, `LAU-P01-i2`, `CARU-P03-i2`) dihitung otomatis dari peserta eksternal atau fakultas sasaran kegiatan terlaksana dalam bulan aktual dan terkunci di **Lengkapi laporan** beserta rincian daftar instansi atau fakultas yang terhitung.
+### Security
+- Data privat peserta eksternal, kendala, dan tindak lanjut tidak tampil di detail kegiatan bagi unit lain dan tidak dikirim ke layanan AI atau dasbor BI.
+
 ## [2.7.2] - 2026-12-20
 ### Changed
 - Lipatan **Sudah lewat** di **Agenda > Daftar** kini menampilkan semua kegiatan 30 hari terakhir mengikuti filter unit yang dipilih (**Semua unit** atau unit tertentu), dengan tombol **Lapor** tetap hanya muncul pada kegiatan milik unit aktif.

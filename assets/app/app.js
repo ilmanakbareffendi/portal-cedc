@@ -1,3 +1,275 @@
+// Metadata jenis kegiatan, 9 fakultas resmi UNPRI, pengurai tempel daftar peserta,
+// dan penghitung otomatis indikator unik (Tahap 2, to-do 41).
+// Modul UMD murni: jalan di Node, Apps Script, dan browser tanpa ketergantungan DOM/jaringan. (c) CEDC UNPRI.
+(function(root, build){
+  const api=build();
+  if(typeof module!=="undefined"&&module.exports) module.exports=api;
+  else root.CEDC_KEGIATAN_JENIS=api;
+})(typeof globalThis!=="undefined"?globalThis:this,function(){
+  "use strict";
+  const URUTAN_JENIS=Object.freeze(["acara","kunjungan","rapat","layanan","dokumen"]);
+  const JENIS=Object.freeze({
+    acara:Object.freeze({
+      kode:"acara",
+      label:"Acara dengan peserta",
+      ket:"Isi angka hasil kegiatan, pilih fakultas sasaran bila relevan, dan saklar peserta eksternal.",
+      wajibEksternal:false,
+      tampilFakultas:true,
+      labelSaklar:"Ada peserta eksternal?"
+    }),
+    kunjungan:Object.freeze({
+      kode:"kunjungan",
+      label:"Kunjungan atau audiensi",
+      ket:"Daftar peserta eksternal tampil otomatis dan wajib minimal 1 orang.",
+      wajibEksternal:true,
+      tampilFakultas:false,
+      labelSaklar:"Ada peserta eksternal?"
+    }),
+    rapat:Object.freeze({
+      kode:"rapat",
+      label:"Rapat atau koordinasi",
+      ket:"Isian inti ringkas tanpa daftar hadir internal; tersedia saklar opsional bila ada peserta di luar CEDC.",
+      wajibEksternal:false,
+      tampilFakultas:true,
+      labelSaklar:"Ada peserta di luar CEDC?"
+    }),
+    layanan:Object.freeze({
+      kode:"layanan",
+      label:"Layanan rutin",
+      ket:"Isi angka hasil layanan bila ada indikator jumlah laporan dan saklar opsional peserta eksternal.",
+      wajibEksternal:false,
+      tampilFakultas:false,
+      labelSaklar:"Ada peserta eksternal?"
+    }),
+    dokumen:Object.freeze({
+      kode:"dokumen",
+      label:"Pekerjaan dokumen atau sistem",
+      ket:"Isian inti ringkas (status, tanggal, kendala, tindak lanjut) dan saklar opsional peserta eksternal.",
+      wajibEksternal:false,
+      tampilFakultas:false,
+      labelSaklar:"Ada peserta eksternal?"
+    })
+  });
+
+  // 9 Fakultas resmi UNPRI (T.A. 2026/2027, 52 prodi).
+  const FAKULTAS=Object.freeze([
+    Object.freeze({kode:"FKKG",nama:"Fakultas Kedokteran dan Kedokteran Gigi",prodi:18}),
+    Object.freeze({kode:"FIKES",nama:"Fakultas Ilmu Kesehatan",prodi:4}),
+    Object.freeze({kode:"FKK",nama:"Fakultas Keperawatan dan Kebidanan",prodi:5}),
+    Object.freeze({kode:"FH",nama:"Fakultas Hukum",prodi:4}),
+    Object.freeze({kode:"FEB",nama:"Fakultas Ekonomi dan Bisnis",prodi:5}),
+    Object.freeze({kode:"FBK",nama:"Fakultas Bahasa dan Komunikasi",prodi:5}),
+    Object.freeze({kode:"FP",nama:"Fakultas Pertanian",prodi:2}),
+    Object.freeze({kode:"FPsi",nama:"Fakultas Psikologi",prodi:2}),
+    Object.freeze({kode:"FAST",nama:"Fakultas Sains dan Teknologi",prodi:7})
+  ]);
+  const FAK_BY_CODE=new Map(FAKULTAS.map(f=>[f.kode.toLowerCase(),f.kode]));
+  const FAK_BY_NAME=new Map(FAKULTAS.map(f=>[f.nama.toLowerCase(),f.kode]));
+  const FAK_NAME=new Map(FAKULTAS.map(f=>[f.kode,f.nama]));
+
+  // Peta bawaan 31 program katalog resmi (sheets/katalog_v2.js).
+  const PETA_PROGRAM=Object.freeze({
+    "CARU-P01":"dokumen",
+    "CARU-P02":"acara",
+    "CARU-P03":"acara",
+    "CARU-P04":"dokumen",
+    "CARU-P05":"layanan",
+    "CARU-P06":"dokumen",
+    "IRU-P01":"kunjungan",
+    "IRU-P02":"kunjungan",
+    "IRU-P04":"dokumen",
+    "IIU-P01":"layanan",
+    "IIU-P03":"dokumen",
+    "IIU-P04":"dokumen",
+    "IIU-P05":"dokumen",
+    "IIU-P06":"dokumen",
+    "IIU-P07":"layanan",
+    "LAU-P01":"kunjungan",
+    "LAU-P02":"dokumen",
+    "LAU-P03":"rapat",
+    "LAU-P04":"layanan",
+    "LAU-P05":"layanan",
+    "LAU-P07":"dokumen",
+    "LAU-P08":"rapat",
+    "LAU-P10":"kunjungan",
+    "TEU-P01":"acara",
+    "TEU-P02":"acara",
+    "TEU-P03":"layanan",
+    "TEU-P04":"acara",
+    "QAU-P01":"dokumen",
+    "QAU-P02":"dokumen",
+    "QAU-P03":"dokumen",
+    "QAU-P05":"rapat"
+  });
+
+  const INDIKATOR_UNIK=Object.freeze({
+    "IRU-P01-i2":Object.freeze({source:"peserta",programId:"IRU-P01",label:"institusi"}),
+    "IRU-P02-i2":Object.freeze({source:"peserta",programId:"IRU-P02",label:"institusi"}),
+    "LAU-P01-i2":Object.freeze({source:"peserta",programId:"LAU-P01",label:"mitra"}),
+    "CARU-P03-i2":Object.freeze({source:"fakultas",programId:"CARU-P03",label:"fakultas"})
+  });
+
+  const adalahJenis=k=>typeof k==="string"&&Object.prototype.hasOwnProperty.call(JENIS,k);
+  const infoJenis=k=>adalahJenis(k)?JENIS[k]:JENIS.dokumen;
+  const daftarJenis=()=>URUTAN_JENIS.map(k=>JENIS[k]);
+  const dariKatalog=id=>{
+    const s=String(id||"");
+    return Object.prototype.hasOwnProperty.call(PETA_PROGRAM,s)?PETA_PROGRAM[s]:"";
+  };
+  const jenisProgram=programObjOrId=>{
+    if(!programObjOrId) return "dokumen";
+    if(typeof programObjOrId==="string"){
+      if(adalahJenis(programObjOrId)) return programObjOrId;
+      return dariKatalog(programObjOrId)||"dokumen";
+    }
+    const t=String(programObjOrId.activityType||programObjOrId.activity_type||"").trim();
+    if(adalahJenis(t)) return t;
+    return dariKatalog(programObjOrId.id||programObjOrId.program_id||"")||"dokumen";
+  };
+
+  const kodeFakultas=input=>{
+    const s=String(input||"").trim().toLowerCase().replace(/\s+/g," ");
+    if(!s) return "";
+    return FAK_BY_CODE.get(s)||FAK_BY_NAME.get(s)||"";
+  };
+  const namaFakultas=kode=>{
+    const k=kodeFakultas(kode);
+    return k?(FAK_NAME.get(k)||""):"";
+  };
+  const normalisasiFakultasList=raw=>{
+    if(raw===null||raw===undefined||raw==="") return [];
+    const list=Array.isArray(raw)?raw:String(raw).split(",");
+    const out=[],seen=new Set();
+    list.forEach(item=>{
+      const t=String(item==null?"":item).trim();
+      if(!t) return;
+      const k=kodeFakultas(t);
+      if(!k) throw new Error("Kode fakultas tidak dikenal: "+t+".");
+      if(!seen.has(k)){seen.add(k);out.push(k);}
+    });
+    return out;
+  };
+
+  const uraiTempelPeserta=teks=>{
+    const out=[];
+    String(teks||"").split(/\r?\n/).forEach(raw=>{
+      let line=raw.trim();
+      if(!line) return;
+      line=line.replace(/^\s*(?:[-*\u2022]+|\d{1,3}[.)]|\[[ xX]?\])(?:\s+|$)/,"").trim();
+      if(!line) return;
+      let parts;
+      if(/\t/.test(line)) parts=line.split(/\t/);
+      else if(line.includes(";")) parts=line.split(";");
+      else if(line.includes("|")) parts=line.split("|");
+      else if(/\s+-\s+/.test(line)) parts=line.split(/\s+-\s+/);
+      else if(line.includes(",")) parts=line.split(",");
+      else parts=[line];
+      const p=parts.map(x=>x.trim());
+      let nama="",instansi="",jabatan="";
+      if(p.length>=3){nama=p[0];instansi=p[1];jabatan=p.slice(2).join(", ").trim();}
+      else if(p.length===2){nama=p[0];instansi=p[1];}
+      else{nama=p[0];}
+      nama=nama.slice(0,120).trim();
+      instansi=instansi.slice(0,150).trim();
+      jabatan=jabatan.slice(0,100).trim();
+      if(!nama&&!instansi&&!jabatan) return;
+      out.push({nama,instansi,jabatan});
+    });
+    return out;
+  };
+
+  const normalisasiInstansi=s=>String(s||"").trim().toLowerCase().replace(/\s+/g," ");
+  const adalahIndikatorUnik=id=>Object.prototype.hasOwnProperty.call(INDIKATOR_UNIK,String(id||""));
+  const hitungIndikatorUnik=(indicatorId,eligibleActivities,pesertaByActivity)=>{
+    if(!adalahIndikatorUnik(indicatorId)) return null;
+    const cfg=INDIKATOR_UNIK[String(indicatorId)];
+    const seen=new Map();
+    (eligibleActivities||[]).forEach(a=>{
+      if(!a) return;
+      if(cfg.source==="peserta"){
+        const aid=a.activity_id||a.id;
+        let list;
+        if(pesertaByActivity instanceof Map) list=pesertaByActivity.get(aid)||[];
+        else if(pesertaByActivity&&typeof pesertaByActivity==="object") list=pesertaByActivity[aid]||[];
+        else list=a.peserta||[];
+        (list||[]).forEach(p=>{
+          if(!p) return;
+          const raw=String(p.institution??p.instansi??"").trim();
+          const key=normalisasiInstansi(raw);
+          if(key&&!seen.has(key)) seen.set(key,raw);
+        });
+      }else if(cfg.source==="fakultas"){
+        const rawList=Array.isArray(a.fakultas)?a.fakultas:String(a.fakultas_sasaran||"").split(",");
+        rawList.forEach(f=>{
+          const k=kodeFakultas(f);
+          if(k&&!seen.has(k)) seen.set(k,k);
+        });
+      }
+    });
+    return {count:seen.size,items:[...seen.values()],source:cfg.source};
+  };
+
+  const ACTOR="tahap2-jenis@sistem.test";
+  // Memasang activity_type bawaan pada program katalog yang activity_type-nya masih kosong.
+  // Pilihan PIC yang sudah terisi tidak pernah ditimpa; tidak menaikkan revision atau mengubah jadwal.
+  const pasang=(repo,peta=PETA_PROGRAM)=>repo.batch(()=>{
+    repo.assertReady();
+    const ds=repo.dataset,rows=repo.store.read("PROGRAMS"),ubah=[];
+    let dipasang=0,dilewati=0;
+    const total=Object.keys(peta).length;
+    rows.forEach(row=>{
+      if(row.dataset!==ds) return;
+      if(!Object.prototype.hasOwnProperty.call(peta,row.program_id)) return;
+      if(String(row.activity_type||"").trim()){dilewati++;return;}
+      const jenis=peta[row.program_id];
+      if(!adalahJenis(jenis)){dilewati++;return;}
+      ubah.push(Object.assign({},row,{activity_type:jenis}));
+      dipasang++;
+    });
+    if(ubah.length){
+      const byId=new Map(ubah.map(r=>[r.program_id,r]));
+      repo.store.replaceWhere("PROGRAMS",r=>r.dataset===ds&&byId.has(r.program_id),ubah);
+      const logLen=repo.store.read("AUDIT_LOG").length,at=repo.clock();
+      repo.store.replaceWhere("AUDIT_LOG",()=>false,ubah.map((r,i)=>({
+        change_id:"chg-"+String(logLen+1+i).padStart(6,"0"),
+        request_id:"pasang-tahap2-"+r.program_id+"-r"+r.revision,
+        actor:ACTOR,
+        entity_type:"program",
+        entity_id:r.program_id,
+        action:"pasang-tahap2",
+        from_revision:r.revision,
+        to_revision:r.revision,
+        at,
+        result:"ok",
+        detail:"Pasang jenis kegiatan "+r.activity_type
+      })));
+    }
+    return {dipasang,dilewati,total};
+  });
+
+  return {
+    URUTAN_JENIS,
+    JENIS,
+    FAKULTAS,
+    PETA_PROGRAM,
+    INDIKATOR_UNIK,
+    ACTOR,
+    adalahJenis,
+    infoJenis,
+    daftarJenis,
+    dariKatalog,
+    jenisProgram,
+    kodeFakultas,
+    namaFakultas,
+    normalisasiFakultasList,
+    uraiTempelPeserta,
+    normalisasiInstansi,
+    adalahIndikatorUnik,
+    hitungIndikatorUnik,
+    pasang
+  };
+});
+
 // Jadwal bulan aktif per program (keputusan Ilman 13 Des 2026). Modul murni: Node, Apps Script, dan UI portal.
 // Mode: monthly = Setiap bulan, months = Bulan tertentu (1-12), activity = Sesuai kegiatan.
 // Program AKTIF di bulan X bila: laporan X sudah tersimpan, ATAU diaktifkan manual untuk X, ATAU ada kegiatan
@@ -123,9 +395,10 @@
   const labelMetode=m=>metode(m).label;
   const labelPendek=m=>metode(m).pendek;
   const ketMetode=m=>metode(m).ket;
-  const otomatis=m=>!!metode(m).otomatis;
+  const otomatisUnik=id=>Object.prototype.hasOwnProperty.call(UNIK,String(id||""));
+  const otomatis=(m,id)=>!!metode(m).otomatis||(id!==undefined&&otomatisUnik(id));
   const utama=idx=>Number(idx)===0;
-  const infoUnik=id=>Object.prototype.hasOwnProperty.call(UNIK,String(id||""))?UNIK[String(id||"")]:"";
+  const infoUnik=id=>otomatisUnik(id)?UNIK[String(id)]:"";
   const contohIndikator=ind=>{
     if(!ind) return "";
     if(typeof ind==="string") return metode(ind).contoh;
@@ -137,7 +410,7 @@
     if(satuan) return "Misalnya: 10 "+satuan;
     return metode(m).contoh;
   };
-  return {METODE,URUTAN_METODE,SATUAN_STANDAR,daftarSatuan,adalahSatuanStandar,MAKS_INDIKATOR,PERINGATAN_MAKS,UNIK,metode,labelMetode,labelPendek,ketMetode,otomatis,utama,infoUnik,contohIndikator};
+  return {METODE,URUTAN_METODE,SATUAN_STANDAR,daftarSatuan,adalahSatuanStandar,MAKS_INDIKATOR,PERINGATAN_MAKS,UNIK,metode,labelMetode,labelPendek,ketMetode,otomatis,otomatisUnik,utama,infoUnik,contohIndikator};
 });
 
 // Tanya CEDC: menyusun kegiatan baru (alat siapkan_kegiatan) + penyaring privasi. (c) CEDC UNPRI.
@@ -436,8 +709,8 @@ const progAlasan=(p,mo)=>JD.alasan(p?.jadwal,mo,{kegiatan:JD.kegiatanDi(db.activ
 const progsDue=mo=>programs().filter(p=>progAlasan(p,mo)!==null);
 const progsOff=mo=>programs().filter(p=>progAlasan(p,mo)===null);
 function rows(p,mo){
-  const r=reportOf(p,mo),st=r&&cloud.get(r.id);
-  return m.rollup(db,p,mo,r).map(i=>{const snap=st?.rows?.find(x=>x.id===i.id);return snap&&i.eligible===0&&snap.eligible>0&&["COUNT","SUM"].includes(i.method)?{...i,...snap}:i;});
+  const r=reportOf(p,mo),st=r&&cloud.get(r.id),CI=globalThis.CEDC_INDIKATOR;
+  return m.rollup(db,p,mo,r).map(i=>{const snap=st?.rows?.find(x=>x.id===i.id);return snap&&i.eligible===0&&snap.eligible>0&&(["COUNT","SUM"].includes(i.method)||CI?.otomatisUnik?.(i.id))?{...i,...snap}:i;});
 }
 function pstat(p,mo){if(!reportOf(p,mo))return["late","Belum"];return rows(p,mo).every(i=>i.status==="Lengkap")?["ok","Lengkap"]:["wait","Sebagian"];}
 const types={agenda:"Agenda saja",report:"Akan dilaporkan",draft:"Draf"};
@@ -691,13 +964,14 @@ function reportSheet(p,mo){
   return h+'</form><section class="rel"><h3>Kegiatan terkait · '+linked.length+'</h3>'+(linked.length?linked.map(a=>dayRow(a.actual||a.day,[a])).join(""):'<p class="note">Belum ada kegiatan yang dihubungkan ke program ini pada bulan ini.</p>')+'</section>';
 }
 function indRow(i,r,can){
-  const ml={COUNT:"Dari kegiatan · jumlah",SUM:"Dari kegiatan · total nilai",MANUAL:"Isi manual",STAGE:"Tahap"}[i.method]||i.method;
-  const auto=i.method==="COUNT"||i.method==="SUM",ro=can?"":" readonly";
+  const CI=globalThis.CEDC_INDIKATOR,isUnik=!!(CI?.otomatisUnik?.(i.id));
+  const ml=isUnik?(i.id==="CARU-P03-i2"?"Dihitung otomatis dari fakultas sasaran":"Dihitung otomatis dari peserta eksternal"):({COUNT:"Dari kegiatan · jumlah",SUM:"Dari kegiatan · total nilai",MANUAL:"Isi manual",STAGE:"Tahap"}[i.method]||i.method);
+  const auto=i.method==="COUNT"||i.method==="SUM"||isUnik,ro=can?"":" readonly";
   const inp=(id,label,val,extra="")=>'<div class="fld'+extra+'"><input id="'+id+'" name="'+id+'"'+(extra?' maxlength="180"':' type="number" min="0" step="any" inputmode="decimal"')+' placeholder=" " value="'+esc(val)+'"'+ro+'><label for="'+id+'">'+label+'</label></div>';
   let h='<div class="ind"><div><div class="nm">'+esc(i.name)+'</div><div class="md">'+(auto?I.sync:"")+ml+' · '+esc(i.measure)+(i.method==="SUM"&&i.eligible?' · data '+i.have+' dari '+i.eligible+' kegiatan':'')+(i.ratio!=null?' · capaian '+fmt(i.ratio*100)+'%':'')+(i.status==="Parsial"?' <span class="tag wait">Parsial</span>':'')+'</div></div>';
   if(i.method==="STAGE")return h+inp("stage-"+i.id,"Tahap aktual",i.stage," stage")+'</div>';
   h+=inp("target-"+i.id,"Target",i.target);
-  h+=i.method==="MANUAL"?inp("actual-"+i.id,"Realisasi",i.actual):'<div class="fld"><input id="auto-'+i.id+'" readonly placeholder=" " value="'+(i.actual===null?"":esc(fmt(i.actual)))+'" title="Terisi otomatis dari kegiatan terlaksana"><label for="auto-'+i.id+'">Realisasi</label></div>';
+  h+=!auto&&i.method==="MANUAL"?inp("actual-"+i.id,"Realisasi",i.actual):'<div class="fld"><input id="auto-'+i.id+'" readonly placeholder=" " value="'+(i.actual===null?"":esc(fmt(i.actual)))+'" title="Terisi otomatis dari kegiatan terlaksana"><label for="auto-'+i.id+'">Realisasi</label></div>';
   if(auto&&!i.eligible&&can)h+='<label class="ck zero"><input type="checkbox" name="zero-'+i.id+'"'+(r?.values?.[i.id]?.noActivity?" checked":"")+'> Belum ada kegiatan terlaksana bulan ini; konfirmasi 0</label>';
   return h+'</div>';
 }
@@ -708,7 +982,8 @@ async function saveReport(p,raw,notes,button,mo=route.m){
   button.disabled=true;
   try{
     const r=m.saveReport({...db,reports:[...db.reports]},unit,p,mo,raw,notes),old=cloud.get(r.id);
-    const rws=m.rollup(db,p,mo,r).map(i=>{const snap=old?.rows?.find(x=>x.id===i.id);if(!snap||i.eligible||!snap.eligible||!["COUNT","SUM"].includes(i.method))return i;return {...i,...snap,ratio:snap.status==="Lengkap"&&i.target>0&&snap.actual!==null?Math.min(snap.actual/i.target,1):null};});
+    const CI=globalThis.CEDC_INDIKATOR;
+    const rws=m.rollup(db,p,mo,r).map(i=>{const snap=old?.rows?.find(x=>x.id===i.id);if(!snap||i.eligible||!snap.eligible||(!["COUNT","SUM"].includes(i.method)&&!CI?.otomatisUnik?.(i.id)))return i;return {...i,...snap,ratio:snap.status==="Lengkap"&&i.target>0&&snap.actual!==null?Math.min(snap.actual/i.target,1):null};});
     mergeCloud(await CEDCPilot.bridge(google,"pilotSaveReport",{program:p,report:r,rows:rws,revision:old?.revision||0}));
     render();snack("Laporan "+p.name+" tersimpan di Google Sheets.");if(typeof tnyCatat==="function")tnyCatat("Tercatat: laporan "+p.id+" ("+p.name+") bulan "+mo+" disimpan.");
   }finally{button.disabled=false;}
@@ -1594,14 +1869,15 @@ function hpLaporan(){
   return h+'</section>';
 }
 function hpIndCard(i,r,can,idx=0){
-  const CI=globalThis.CEDC_INDIKATOR;
-  const auto=CI?.otomatis?CI.otomatis(i.method):(i.method==="COUNT"||i.method==="SUM"),pc=HPL.pctOf(i);
-  const isUtama=CI?.utama?CI.utama(idx):Number(idx)===0;
+  const CI=globalThis.CEDC_INDIKATOR,KJ=globalThis.CEDC_KEGIATAN_JENIS;
   const indId=i.id||i.indicator_id||"",unik=CI?.infoUnik?CI.infoUnik(indId):"";
+  const isUnik=!!(CI?.otomatisUnik?.(indId));
+  const auto=(CI?.otomatis?CI.otomatis(i.method,indId):(i.method==="COUNT"||i.method==="SUM"))||isUnik,pc=HPL.pctOf(i);
+  const isUtama=CI?.utama?CI.utama(idx):Number(idx)===0;
   const def=String(i.definition||"").trim();
-  const labelCara=CI?.labelMetode?CI.labelMetode(i.method):({COUNT:"Dihitung otomatis dari jumlah kegiatan",SUM:"Dijumlah dari laporan kegiatan",MANUAL:"Diisi sendiri tiap bulan",STAGE:"Tahapan pekerjaan"}[i.method]||i.method);
+  const labelCara=isUnik?(indId==="CARU-P03-i2"?"Dihitung otomatis dari fakultas sasaran":"Dihitung otomatis dari peserta eksternal"):(CI?.labelMetode?CI.labelMetode(i.method):({COUNT:"Dihitung otomatis dari jumlah kegiatan",SUM:"Dijumlah dari laporan kegiatan",MANUAL:"Diisi sendiri tiap bulan",STAGE:"Tahapan pekerjaan"}[i.method]||i.method));
   const contoh=CI?.contohIndikator?CI.contohIndikator(i):(i.method==="STAGE"?"Misalnya: Draf -> Review -> Disahkan":"");
-  const autoDetail=auto?(i.eligible?" ("+i.eligible+" kegiatan terlaksana"+(i.method==="SUM"&&i.have<i.eligible?", "+i.have+" sudah berangka":"")+" bulan ini)":" (belum ada kegiatan terlaksana bulan ini)"):"";
+  const autoDetail=auto?(i.eligible?" ("+i.eligible+" kegiatan terlaksana"+(!isUnik&&i.method==="SUM"&&i.have<i.eligible?", "+i.have+" sudah berangka":"")+" bulan ini)":" (belum ada kegiatan terlaksana bulan ini)"):"";
   const srcIcon=auto?J.sync:i.method==="STAGE"?J.flag:J.pen;
   const src=srcIcon+"<span>"+esc(labelCara)+(auto?esc(autoDetail):"")+' · Satuan: '+esc(i.measure)+'</span>';
   let h='<div class="hic" data-hind="'+esc(i.id)+'" data-target="'+esc(i.target??"")+'" data-auto="'+(auto?esc(i.actual??""):"")+'"><div class="h">'+hpDot("","sd "+(i.method==="STAGE"?(i.stage?"ok":"none"):HPL.dotCls(pc)))+'<div class="bd"><div class="ht"><b>'+esc(i.name)+'</b>'+(isUtama?'<span class="hutama">Utama</span>':"")+'</div>'+(def?'<p class="harti">'+esc(def)+'</p>':"")+'<small class="hcara'+(auto?" auto":"")+'">'+src+'</small>'+(unik?'<p class="hunik">'+J.info+'<span>'+esc(unik)+'</span></p>':"")+'</div></div>';
@@ -1610,7 +1886,14 @@ function hpIndCard(i,r,can,idx=0){
   const contohNum=contoh.replace(/^Misalnya:\s*/i,"mis. ");
   h+='<div class="vv"><label><span>Target</span><input name="target-'+esc(i.id)+'" type="number" min="0" step="any" inputmode="decimal" value="'+esc(i.target??"")+'" placeholder="Target"'+(can?"":" readonly")+'></label>';
   h+='<label><span>Realisasi<i class="hpc">'+pcTxt+'</i></span>'+(auto?'<input class="ro" readonly value="'+(i.actual===null?"":esc(fmt(i.actual)))+'" placeholder="otomatis" title="Terkunci: dihitung otomatis dari kegiatan terlaksana">':'<input name="actual-'+esc(i.id)+'" type="number" min="0" step="any" inputmode="decimal" value="'+esc(i.actual??"")+'" placeholder="'+esc(contohNum||"Isi angka")+'"'+(can?"":" readonly")+'>')+'</label></div>';
-  if(auto)h+='<p class="hlock">Terkunci otomatis. Angka '+esc(i.method==="COUNT"?"bertambah 1 tiap kegiatan dilaporkan Terlaksana.":"dijumlah dari isian tiap Lapor kegiatan.")+'</p>';
+  if(auto){
+    const lockMsg=isUnik?(indId==="CARU-P03-i2"?"Terkunci otomatis. Dihitung dari fakultas sasaran unik pada kegiatan Terlaksana bulan ini.":"Terkunci otomatis. Dihitung dari instansi peserta eksternal unik pada kegiatan Terlaksana bulan ini."):(i.method==="COUNT"?"Terkunci otomatis. Angka bertambah 1 tiap kegiatan dilaporkan Terlaksana.":"Terkunci otomatis. Angka dijumlah dari isian tiap Lapor kegiatan.");
+    h+='<p class="hlock">'+esc(lockMsg)+'</p>';
+  }
+  if(isUnik&&Array.isArray(i.unikItems)&&i.unikItems.length){
+    const items=i.unikItems.map(v=>{const fn=indId==="CARU-P03-i2"?KJ?.namaFakultas?.(v):"";return fn?v+" ("+fn+")":v;});
+    h+='<div class="hunik-list"><b>Terhitung bulan ini ('+i.unikItems.length+'):</b><ul>'+items.map(v=>'<li>'+esc(v)+'</li>').join("")+'</ul></div>';
+  }
   if(auto&&!i.eligible&&can)h+='<label class="hzero"><input type="checkbox" name="zero-'+esc(i.id)+'"'+(r?.values?.[i.id]?.noActivity?" checked":"")+'> Belum ada kegiatan terlaksana bulan ini; konfirmasi 0</label>';
   return h+'</div>';
 }
@@ -1695,15 +1978,16 @@ function hpNewIndId(pid,used){
 }
 function hpProgramStart(from,aid){
   const a=act(aid),name=from==="buat"?hdraft.title:a?.title||"";
-  pdraft={editId:"",name:"",goal:"",inds:[],open:-1,hint:name,jadwal:{mode:"activity",bulan:[]}};
+  pdraft={editId:"",name:"",goal:"",activityType:"",inds:[],open:-1,hint:name,jadwal:{mode:"activity",bulan:[]}};
   hpOpen("program",{from,aid:aid||""});
 }
 function hpProgramEdit(pid){
-  const p=prg(pid);if(!owned()||!p||p.unit!==unit)return;
+  const p=prg(pid),KJ=globalThis.CEDC_KEGIATAN_JENIS;if(!owned()||!p||p.unit!==unit)return;
   pdraft={
     editId:p.id,
     name:p.name||"",
     goal:p.goal||"",
+    activityType:p.activityType||KJ?.dariKatalog?.(p.id)||"",
     inds:(p.indicators||[]).map(i=>{
       const std=hpSatMatch(i.measure);
       return {id:i.id,name:i.name||"",measure:i.measure||"",method:i.method||"MANUAL",definition:i.definition||"",customSatuan:!!(String(i.measure||"").trim()&&!std),lastStd:std||""};
@@ -1713,6 +1997,19 @@ function hpProgramEdit(pid){
     jadwal:JD.baca(p.jadwal)
   };
   hpOpen("program",{from:"lengkapi",editId:p.id});
+}
+function hpJenisFields(sel){
+  const KJ=globalThis.CEDC_KEGIATAN_JENIS;
+  const list=KJ?.daftarJenis?KJ.daftarJenis():[
+    {kode:"acara",label:"Acara dengan peserta",ket:"Isi angka hasil kegiatan, pilih fakultas sasaran bila relevan, dan saklar peserta eksternal."},
+    {kode:"kunjungan",label:"Kunjungan atau audiensi",ket:"Daftar peserta eksternal tampil otomatis dan wajib minimal 1 orang."},
+    {kode:"rapat",label:"Rapat atau koordinasi",ket:"Isian inti ringkas tanpa daftar hadir internal; tersedia saklar opsional bila ada peserta di luar CEDC."},
+    {kode:"layanan",label:"Layanan rutin",ket:"Isi angka hasil layanan bila ada indikator jumlah laporan dan saklar opsional peserta eksternal."},
+    {kode:"dokumen",label:"Pekerjaan dokumen atau sistem",ket:"Isian inti ringkas (status, tanggal, kendala, tindak lanjut) dan saklar opsional peserta eksternal."}
+  ];
+  return '<div class="hlbl">Jenis kegiatan utama program</div><div class="hjenis-grp" role="radiogroup" aria-label="Jenis kegiatan utama program">'+
+    list.map(j=>{const on=sel===j.kode;return '<button type="button" class="hrad'+(on?" on":"")+'" data-hjenis="'+esc(j.kode)+'" role="radio" aria-checked="'+on+'"><span class="o"></span><span><b>'+esc(j.label)+'</b><small>'+esc(j.ket)+'</small></span></button>';}).join("")+
+    '</div>';
 }
 function hpSatField(x,n){
   const custom=hpSatIsCustom(x),std=hpSatMatch(x.measure),selId="hpSatSel"+n,inpId="hpSatInp"+n;
@@ -1741,7 +2038,7 @@ function hpProgram(top){
   else if(!isEdit&&top.from==="buat")b+='<p class="hhint m0">Setelah disimpan, Anda kembali ke kegiatan baru dengan program ini terpilih.</p>';
   b+=hpFl("Nama program",'<input name="name" required maxlength="110" value="'+esc(pdraft.name)+'" placeholder="Misalnya Konsultasi Karir Mahasiswa">',"big");
   b+=hpFl("Tujuan atau luaran (opsional)",'<input name="goal" maxlength="500" value="'+esc(pdraft.goal)+'">');
-  b+=(isEdit?"":miripBox(pdraft.name||pdraft.hint))+jadwalFields(pdraft.jadwal);
+  b+=(isEdit?"":miripBox(pdraft.name||pdraft.hint))+hpJenisFields(pdraft.activityType)+jadwalFields(pdraft.jadwal);
   if(!isEdit)b+='<div class="hsug" id="hpPSug">'+(sug?'<b>Contoh unit:</b> '+esc(sug.name)+'. '+esc(sug.example):'Sebutkan luaran agar indikatornya bisa dibedakan.')+(sug&&!pdraft.inds.length?'<br><button type="button" class="hlink m" data-hact="pakai-contoh">Pakai contoh indikator</button>':'')+'</div>';
   if(a)b+='<div class="wcard pdk"><div class="hrl">Dari kegiatan</div><div class="hev" style="--c:'+cv(a.unit)+'"><span class="ln"></span><span class="bd"><b>'+esc(a.title)+'</b><small>'+esc(fShort(a.day))+' · otomatis terhubung</small></span></div></div>';
   b+='</div><div class="pgr">'+hpSec("Indikator",pdraft.inds.length)+'<div id="hpInds">'+pdraft.inds.map((x,n)=>{
@@ -1766,7 +2063,9 @@ function hpProgSync(form){
   });
 }
 async function hpSaveProgram(top){
-  const form=$("#hpProg");if(form)hpProgSync(form);
+  const form=$("#hpProg"),KJ=globalThis.CEDC_KEGIATAN_JENIS;if(form)hpProgSync(form);
+  const jenisOk=KJ?.adalahJenis?KJ.adalahJenis(pdraft.activityType):["acara","kunjungan","rapat","layanan","dokumen"].includes(pdraft.activityType);
+  if(!jenisOk)throw new Error("Pilih jenis kegiatan utama program.");
   if(pdraft.editId){
     const existing=prg(pdraft.editId);
     if(!owned()||!existing||existing.unit!==unit)throw new Error("Hanya PIC unit pemilik yang bisa mengubah program ini.");
@@ -1783,7 +2082,7 @@ async function hpSaveProgram(top){
     });
     if(new Set(indicators.map(i=>hpNormTxt(i.name))).size!==indicators.length)throw new Error("Nama indikator tidak boleh sama.");
     const j=jadwalCek(pdraft.jadwal||existing.jadwal||{mode:"activity"},JD.baca(existing.jadwal));
-    const updated={...existing,id:existing.id,unit:existing.unit,name,goal:String(pdraft.goal||"").trim().slice(0,500),jadwal:j,indicators};
+    const updated={...existing,id:existing.id,unit:existing.unit,name,goal:String(pdraft.goal||"").trim().slice(0,500),activityType:pdraft.activityType,jadwal:j,indicators};
     if(existing.revision!==undefined)updated.revision=existing.revision;
     const saved=await persist("program",updated);
     const next=saved?.record?{...updated,...saved.record}:updated;
@@ -1795,8 +2094,8 @@ async function hpSaveProgram(top){
     hpBack(1);snack("Perubahan program dan indikator tersimpan.");return;
   }
   const j=jadwalCek(pdraft.jadwal||{mode:"monthly"},{dibuat:today().slice(0,7)});
-  const p=m.addProgram({...db,programs:[...db.programs]},unit,uuid(),pdraft.name,pdraft.goal,pdraft.inds.map(x=>({name:x.name,measure:x.measure,method:x.method,definition:x.definition||""})));
-  p.jadwal=j;await persist("program",p);db.programs.push(p);save();pdraft=null;
+  const p=m.addProgram({...db,programs:[...db.programs]},unit,uuid(),pdraft.name,pdraft.goal,pdraft.inds.map(x=>({name:x.name,measure:x.measure,method:x.method,definition:x.definition||""})),pdraft.activityType);
+  p.activityType=pdraft.activityType;p.jadwal=j;await persist("program",p);db.programs.push(p);save();pdraft=null;
   tnyCatat("Tercatat: program "+p.id+" ("+p.name+") disimpan.");
   if(top.from==="buat"){hdraft.program=p.id;hdraft.lapor=true;hpBack(hs.st.length>=2&&hs.st[hs.st.length-2].o==="pilih"?2:1);snack("Program tersimpan dan terpilih.");return;}
   const a=act(top.aid);
@@ -1855,6 +2154,22 @@ function hpDetail(top){
     const sums=p.indicators.filter(i=>i.method==="SUM");
     if(sums.length)b+='<div class="hbox"><b>Hasil tercatat</b>'+sums.map(i=>'<div class="hkv"><span>'+esc(i.name)+'</span><b>'+(a.results?.[i.id]==null?"belum diketahui":esc(fmt(a.results[i.id]))+" "+esc(i.measure))+'</b></div>').join("")+'</div>';
   }
+  if(a.status==="done"){
+    const KJ=globalThis.CEDC_KEGIATAN_JENIS;
+    if(Array.isArray(a.fakultas)&&a.fakultas.length){
+      b+='<div class="hbox"><b>Fakultas sasaran</b><div class="hchips wrap mt6">'+a.fakultas.map(k=>'<span class="hchip on" title="'+esc(KJ?.namaFakultas?.(k)||k)+'">'+esc(k)+'</span>').join("")+'</div><p class="hhint mt6">'+esc(a.fakultas.map(k=>KJ?.namaFakultas?.(k)||k).join(", "))+'</p></div>';
+    }
+    if(unit==="ANALIS"||a.unit===unit){
+      const pes=Array.isArray(a.peserta)?a.peserta:[];
+      if(pes.length){
+        const norm=s=>KJ?.normalisasiInstansi?KJ.normalisasiInstansi(s):String(s||"").trim().toLowerCase().replace(/\s+/g," ");
+        const uniq=new Set(pes.map(x=>norm(x.instansi)).filter(Boolean)).size;
+        b+='<div class="hbox"><b>Peserta eksternal ('+pes.length+' orang, '+uniq+' instansi)</b><div class="hpes-det">'+pes.map(x=>'<div class="hpes-row"><b>'+esc(x.nama)+'</b><small>'+esc(x.instansi)+(x.jabatan?" · "+esc(x.jabatan):"")+'</small></div>').join("")+'</div></div>';
+      }
+      if(a.kendala)b+='<div class="hbox"><b>Kendala</b><p class="pre mt6">'+esc(a.kendala)+'</p></div>';
+      if(a.tindakLanjut)b+='<div class="hbox"><b>Tindak lanjut</b><p class="pre mt6">'+esc(a.tindakLanjut)+'</p></div>';
+    }
+  }
   if(a.status==="cancelled")b+='<div class="hbox">Kegiatan ini dibatalkan.'+(a.published&&live&&(a.source!=="calendar"||a.eventId)?" Acaranya di Master Agenda ikut dibatalkan.":"")+'</div>';
   else if(can&&live&&a.published&&a.kind!=="draft"&&a.status==="scheduled")
     b+=top.cancel?'<div class="hbox bad"><b>Batalkan kegiatan ini?</b> Acara di Master Agenda ikut dibatalkan'+((a.guests||[]).length?" dan PIC unit tamu menerima email pembatalan":"")+'. Catatan kegiatan tetap ada dengan status Dibatalkan.<div class="hrowr">'+hpAb("Ya, batalkan",'data-hact="d-batal-ya"',true)+hpAb("Tidak jadi",'data-hact="d-batal-tidak"')+'</div></div>':'<div class="hrowl"><button type="button" class="hlink m" data-hact="d-ubah">'+J.pen+'Ubah kegiatan</button><button type="button" class="hlink m red" data-hact="d-batal">Batalkan kegiatan</button></div>';
@@ -1876,23 +2191,104 @@ function hpDetailFoot(a,top){
   if(a.kind==="report"&&a.program&&a.status==="done")return hpBig("Ubah hasil",'data-hlapor="'+esc(a.id)+'"',"tonal");
   return "";
 }
+const HPFAK_FB=[
+  {kode:"FKKG",nama:"Fakultas Kedokteran dan Kedokteran Gigi"},
+  {kode:"FIKES",nama:"Fakultas Ilmu Kesehatan"},
+  {kode:"FKK",nama:"Fakultas Keperawatan dan Kebidanan"},
+  {kode:"FH",nama:"Fakultas Hukum"},
+  {kode:"FEB",nama:"Fakultas Ekonomi dan Bisnis"},
+  {kode:"FBK",nama:"Fakultas Bahasa dan Komunikasi"},
+  {kode:"FP",nama:"Fakultas Pertanian"},
+  {kode:"FPsi",nama:"Fakultas Psikologi"},
+  {kode:"FAST",nama:"Fakultas Sains dan Teknologi"}
+];
 function hpLapor(top){
   const a=act(top.id);if(!a||!related(a)||a.kind!=="report"||!a.program)return null;
   const p=prg(a.program);if(!p)return null;
+  const KJ=globalThis.CEDC_KEGIATAN_JENIS;
+  const actType=(p&&(p.activityType||KJ?.dariKatalog?.(p.id)))||"dokumen";
+  const jenisInfo=KJ?.infoJenis?.(actType)||{kode:actType,label:({acara:"Acara dengan peserta",kunjungan:"Kunjungan atau audiensi",rapat:"Rapat atau koordinasi",layanan:"Layanan rutin",dokumen:"Pekerjaan dokumen atau sistem"})[actType]||actType,wajibEksternal:actType==="kunjungan",tampilFakultas:actType==="acara"||actType==="rapat",labelSaklar:actType==="rapat"?"Ada peserta di luar CEDC?":"Ada peserta eksternal?"};
   if(!top.status)top.status=a.status==="scheduled"?"done":a.status;
+  if(top.kendala===undefined)top.kendala=a.kendala||"";
+  if(top.tindakLanjut===undefined)top.tindakLanjut=a.tindakLanjut||"";
+  if(top.fakultas===undefined)top.fakultas=Array.isArray(a.fakultas)?[...a.fakultas]:[];
+  if(top.adaEksternal===undefined)top.adaEksternal=!!a.adaEksternal;
+  if(top.peserta===undefined)top.peserta=Array.isArray(a.peserta)?a.peserta.map(x=>({id:x.id||"",nama:x.nama||"",instansi:x.instansi||"",jabatan:x.jabatan||""})):[];
+  const wajibEkst=!!jenisInfo.wajibEksternal,eksternalOn=wajibEkst||!!top.adaEksternal;
+  if(eksternalOn&&!top.peserta.length)top.peserta.push({id:"",nama:"",instansi:"",jabatan:""});
   const late=a.status==="scheduled"?HPL.dayDiff(a.day,today()):0,done=top.status==="done",sums=p.indicators.filter(i=>i.method==="SUM");
-  let b='<div class="hctx">'+(a.status==="done"?'<span class="hck ok sm">'+J.ok+'</span>':hpDot("","rg big"))+'<span>'+esc(hpWhen(a))+(late>0?' · <em class="late">lewat '+late+' hari</em>':'')+'</span><button type="button" class="hib x" data-hclose aria-label="Tutup">'+J.x+'</button></div><h2 class="h2">'+esc(a.title)+'</h2><p class="hsub m0">Program: '+esc(p.name)+'</p>';
+  let b='<div class="hctx">'+(a.status==="done"?'<span class="hck ok sm">'+J.ok+'</span>':hpDot("","rg big"))+'<span>'+esc(hpWhen(a))+(late>0?' · <em class="late">lewat '+late+' hari</em>':'')+'</span><button type="button" class="hib x" data-hclose aria-label="Tutup">'+J.x+'</button></div><h2 class="h2">'+esc(a.title)+'</h2><p class="hsub m0">Program: '+esc(p.name)+'</p><div class="hmeta mt4"><span class="hlab jenis">'+esc(jenisInfo.label)+'</span></div>';
   b+='<form id="hpLap" data-hform="lapor" data-id="'+esc(a.id)+'"><input type="hidden" name="status" value="'+top.status+'"><div class="hlbl">Status pelaksanaan</div><div class="seg2 three">'+Object.entries(statuses).sort((x,y)=>["done","scheduled","cancelled"].indexOf(x[0])-["done","scheduled","cancelled"].indexOf(y[0])).map(([k,l])=>'<button type="button" data-hstat="'+k+'" aria-pressed="'+(top.status===k)+'"'+(k==="done"?' class="okc"':'')+'>'+(top.status===k?J.ok:"")+l+'</button>').join("")+'</div>';
   const v=top.actual||a.actual||(a.day>today()?today():a.day);
   b+='<div'+(done?"":" hidden")+' id="hpLapDone">'+hpFl("Tanggal pelaksanaan",'<span class="v" data-hshow="actual">'+esc(HARI[dow(v)]+", "+dnum(v)+" "+BULAN[mnum(v)]+" "+v.slice(0,4))+'</span>'+J.cal+'<input class="ov" type="date" name="actual" value="'+esc(v)+'" max="'+today()+'" aria-label="Tanggal pelaksanaan">',"cal");
   if(sums.length)b+='<div class="hlbl">Hasil untuk laporan program</div>'+sums.map(i=>{const val=top.vals?.[i.id]??a.results?.[i.id]??"",def=String(i.definition||"").trim();return '<div class="hnum"><span class="bd"><b>'+esc(i.name)+'</b>'+(def?'<p class="harti">'+esc(def)+'</p>':"")+'<small>'+esc(i.measure)+(val===""?" · belum diketahui":"")+'</small></span><span class="stp"><button type="button" data-hstep="-1" aria-label="Kurangi">−</button><input name="'+esc(i.id)+'" type="number" min="0" step="any" inputmode="decimal" value="'+esc(val)+'" placeholder="-" aria-label="'+esc(i.name)+'"><button type="button" data-hstep="1" aria-label="Tambah">+</button></span></div>';}).join("")+'<p class="hhint">'+J.info+'Biarkan kosong bila belum tahu. Isi 0 hanya jika memang nol.</p>';
   else b+='<p class="hhint">'+J.info+(p.indicators.some(i=>i.method==="COUNT")?'Program ini dihitung otomatis dari jumlah kegiatan terlaksana; tidak ada angka yang perlu diisi.':'Program ini tidak memerlukan angka per kegiatan; capaian diisi di Laporan bulanan.')+'</p>';
+  if(jenisInfo.tampilFakultas||p.id==="CARU-P03"){
+    const faks=KJ?.FAKULTAS||HPFAK_FB,selFaks=Array.isArray(top.fakultas)?top.fakultas:[];
+    const fakNames=selFaks.map(k=>faks.find(f=>f.kode===k)?.nama||KJ?.namaFakultas?.(k)||k);
+    b+='<div class="hlbl">Fakultas sasaran <span class="hopt">(opsional)</span></div><div class="hchips wrap hfak-wrap">'+
+      faks.map(f=>{const on=selFaks.includes(f.kode);return '<button type="button" class="hchip'+(on?" on":"")+'" data-hfak="'+esc(f.kode)+'" aria-pressed="'+on+'" title="'+esc(f.nama)+'">'+esc(f.kode)+'</button>';}).join("")+
+      '</div><p class="hhint" id="hpFakHint">'+(fakNames.length?esc(fakNames.join(", ")):"Belum ada fakultas dipilih.")+'</p>';
+  }
+  if(wajibEkst){
+    b+='<div class="hlbl hpes-h"><span>Peserta eksternal</span><span class="hwajib">Wajib min. 1</span></div><p class="hhint m0">Minimal 1 peserta eksternal (nama lengkap dan instansi) wajib diisi sebelum ditandai Terlaksana.</p>';
+  }else{
+    b+='<label class="htog"><span>'+esc(jenisInfo.labelSaklar||"Ada peserta eksternal?")+'</span><input type="checkbox" data-hekst-tog'+(top.adaEksternal?" checked":"")+'><i aria-hidden="true"></i></label>';
+  }
+  if(eksternalOn){
+    b+='<div class="hpes-list">'+top.peserta.map((r,idx)=>'<div class="hpes-card" data-hpes-idx="'+idx+'"><div class="hpes-top"><b>Peserta '+(idx+1)+'</b><button type="button" class="hlink m red hpes-rm" data-hpes-rm="'+idx+'">Hapus</button></div><div class="hpes-grid">'+
+      hpFl("Nama lengkap (wajib)",'<input data-hpes-f="nama" data-hpes-idx="'+idx+'" maxlength="120" value="'+esc(r.nama)+'" placeholder="Misalnya Budi Santoso">')+
+      hpFl("Instansi / Perusahaan (wajib)",'<input data-hpes-f="instansi" data-hpes-idx="'+idx+'" maxlength="150" value="'+esc(r.instansi)+'" placeholder="Misalnya PT Telkom Indonesia">')+
+      hpFl("Jabatan (opsional)",'<input data-hpes-f="jabatan" data-hpes-idx="'+idx+'" maxlength="100" value="'+esc(r.jabatan)+'" placeholder="Misalnya Manajer HRD">')+
+      '</div></div>').join("")+'</div>';
+    b+='<div class="hpes-acts"><button type="button" class="hab" data-hpes-add>+ Tambah peserta</button><button type="button" class="hab" data-hpes-tempel>Tempel daftar</button></div>';
+    if(top.tempelOpen){
+      b+='<div class="htempel"><div class="hlbl m0">Tempel daftar peserta</div><p class="hhint m0">Satu baris per peserta. Pisahkan nama, instansi, dan jabatan dengan koma, titik koma, tanda hubung, atau tab.</p><textarea class="hta" data-htempel-teks rows="4" placeholder="Contoh:&#10;Budi Santoso; PT Telkom; Manajer HRD&#10;Siti Aminah, Bank Mandiri, Rekruter">'+esc(top.tempelTeks||"")+'</textarea><div class="hrowr"><button type="button" class="hab" data-hpes-tutup>Batal</button><button type="button" class="hab f" data-hpes-masuk>Masukkan ke daftar</button></div></div>';
+    }
+  }
+  b+='<div class="hlbl">Catatan tindak lanjut kegiatan</div>';
+  b+=hpFl("Kendala (opsional)",'<textarea name="kendala" maxlength="1000" rows="2" placeholder="Catat kendala pelaksanaan bila ada">'+esc(top.kendala)+'</textarea>');
+  b+=hpFl("Tindak lanjut (opsional)",'<textarea name="tindakLanjut" maxlength="1000" rows="2" placeholder="Catat rencana tindak lanjut bila ada">'+esc(top.tindakLanjut)+'</textarea>');
   b+='</div></form>';
   return {body:b,foot:hpBig("Simpan hasil",'data-hsubmit="lapor"')};
 }
 async function hpSaveLapor(form){
-  const d=new FormData(form),original=act(form.dataset.id);
-  const a=m.recordResult(db,unit,{...original},d.get("status"),d.get("actual"),Object.fromEntries(d));
+  const top=hpTop();if(top)hpLaporSync(top);
+  const d=new FormData(form),original=act(form.dataset.id),status=d.get("status");
+  let extra;
+  if(status==="done"){
+    const p=prg(original.program),KJ=globalThis.CEDC_KEGIATAN_JENIS;
+    const actType=(p&&(p.activityType||KJ?.dariKatalog?.(p.id)))||"dokumen";
+    const wajibEkst=actType==="kunjungan",adaEksternal=wajibEkst?true:!!top?.adaEksternal;
+    const pesertaRaw=(top?.peserta||[]).map(r=>({
+      id:r.id||"",
+      nama:String(r.nama||"").trim(),
+      instansi:String(r.instansi||"").trim(),
+      jabatan:String(r.jabatan||"").trim()
+    })).filter(r=>r.nama||r.instansi||r.jabatan);
+    for(const r of pesertaRaw){
+      if(!r.nama||!r.instansi)throw new Error("Setiap peserta eksternal wajib memiliki nama lengkap dan instansi.");
+    }
+    if((wajibEkst||adaEksternal)&&pesertaRaw.length<1){
+      throw new Error("Minimal 1 peserta eksternal (nama lengkap dan instansi) wajib diisi sebelum kegiatan ditandai Terlaksana.");
+    }
+    extra={
+      kendala:String(d.get("kendala")??top?.kendala??"").trim(),
+      tindakLanjut:String(d.get("tindakLanjut")??top?.tindakLanjut??"").trim(),
+      fakultas:Array.isArray(top?.fakultas)?[...top.fakultas]:[],
+      adaEksternal,
+      peserta:adaEksternal?pesertaRaw:[]
+    };
+  }else{
+    extra={
+      kendala:original.kendala||"",
+      tindakLanjut:original.tindakLanjut||"",
+      fakultas:Array.isArray(original.fakultas)?[...original.fakultas]:[],
+      adaEksternal:!!original.adaEksternal,
+      peserta:Array.isArray(original.peserta)?original.peserta.map(x=>({...x})):[]
+    };
+  }
+  const a=m.recordResult(db,unit,{...original},status,d.get("actual"),Object.fromEntries(d),extra);
   await persist("activity",a);Object.assign(original,a);save();tnyCatatKegiatan(original,a.status==="done"?"dilaporkan terlaksana":a.status==="cancelled"?"dicatat batal":"statusnya disimpan");
   hpBack(1);snack(a.status==="done"?"Hasil tersimpan. Status: Terlaksana.":a.status==="cancelled"?"Kegiatan dicatat dibatalkan.":"Status kegiatan tersimpan.");
 }
@@ -1975,8 +2371,23 @@ async function hpSubmit(k,t,top){
   else if(k==="lapor")await hpSaveLapor($("#hpLap"));
 }
 function hpLaporSync(top){
-  const f=$("#hpLap");if(!f)return;const d=new FormData(f);top.actual=d.get("actual")||top.actual;
+  const f=$("#hpLap");if(!f||!top)return;const d=new FormData(f);
+  top.status=d.get("status")||top.status;
+  top.actual=d.get("actual")||top.actual;
   top.vals={};$$('.stp input',f).forEach(i=>{top.vals[i.name]=i.value;});
+  const kEl=$('textarea[name="kendala"]',f),tlEl=$('textarea[name="tindakLanjut"]',f);
+  if(kEl)top.kendala=kEl.value;
+  if(tlEl)top.tindakLanjut=tlEl.value;
+  const tog=$('[data-hekst-tog]',f);
+  if(tog)top.adaEksternal=!!tog.checked;
+  if(Array.isArray(top.peserta)){
+    $$('[data-hpes-f][data-hpes-idx]',f).forEach(el=>{
+      const idx=+el.dataset.hpesIdx,fld=el.dataset.hpesF;
+      if(top.peserta[idx]&&fld)top.peserta[idx][fld]=el.value;
+    });
+  }
+  const tmp=$('[data-htempel-teks]',f);
+  if(tmp)top.tempelTeks=tmp.value;
 }
 function hpPick(t,d,top){
   if(d.hguest!==undefined){hpBuatSync($("#hpForm"));const g=hdraft.guests,t=tamuDari(unit);hdraft.guests=d.hguest==="*"?(t.every(u=>g.includes(u))?[]:t):g.includes(d.hguest)?g.filter(x=>x!==d.hguest):[...g,d.hguest];hpOverlay();return true;}
@@ -1984,11 +2395,27 @@ function hpPick(t,d,top){
   if(d.hpick!==undefined){top.sel=d.hpick;hpOverlay();return true;}
   if(d.hseg!==undefined){top.seg=d.hseg;hpOverlay();return true;}
   if(d.hsel!==undefined){top.sel=d.hsel;hpOverlay();return true;}
+  if(d.hjenis!==undefined){hpProgSync($("#hpProg"));pdraft.activityType=d.hjenis;hpOverlay();return true;}
   if(d.hsatLain!==undefined){hpProgSync($("#hpProg"));const idx=+t.closest(".hied").dataset.hidx,x=pdraft.inds[idx];if(x){const cur=hpSatIsCustom(x);if(cur){x.customSatuan=false;x.measure=x.lastStd||"";}else{const std=hpSatMatch(x.measure);if(std)x.lastStd=std;x.customSatuan=true;x.measure=std?"":x.measure;}hpOverlay();if(x.customSatuan)$('.hied[data-hidx="'+idx+'"] [data-hf="measure"]')?.focus();}return true;}
   if(d.hmethod!==undefined){hpProgSync($("#hpProg"));pdraft.inds[+t.closest(".hied").dataset.hidx].method=d.hmethod;hpOverlay();return true;}
   if(d.hindopen!==undefined){hpProgSync($("#hpProg"));pdraft.open=+d.hindopen;hpOverlay();return true;}
   if(d.hindrm!==undefined){hpProgSync($("#hpProg"));pdraft.inds.splice(+d.hindrm,1);pdraft.open=-1;hpOverlay();return true;}
   if(d.hstat!==undefined){hpLaporSync(top);top.status=d.hstat;hpOverlay();return true;}
+  if(d.hfak!==undefined){hpLaporSync(top);if(!Array.isArray(top.fakultas))top.fakultas=[];const k=d.hfak;top.fakultas=top.fakultas.includes(k)?top.fakultas.filter(x=>x!==k):[...top.fakultas,k];hpOverlay();return true;}
+  if(d.hpesAdd!==undefined){hpLaporSync(top);if(!Array.isArray(top.peserta))top.peserta=[];top.peserta.push({id:"",nama:"",instansi:"",jabatan:""});hpOverlay();$('[data-hpes-f="nama"][data-hpes-idx="'+(top.peserta.length-1)+'"]')?.focus();return true;}
+  if(d.hpesRm!==undefined){hpLaporSync(top);const idx=+d.hpesRm;if(Array.isArray(top.peserta))top.peserta.splice(idx,1);hpOverlay();return true;}
+  if(d.hpesTempel!==undefined){hpLaporSync(top);top.tempelOpen=true;hpOverlay();$('[data-htempel-teks]')?.focus();return true;}
+  if(d.hpesTutup!==undefined){hpLaporSync(top);top.tempelOpen=false;hpOverlay();return true;}
+  if(d.hpesMasuk!==undefined){
+    hpLaporSync(top);
+    const KJ=globalThis.CEDC_KEGIATAN_JENIS,teks=top.tempelTeks||$('[data-htempel-teks]')?.value||"";
+    const parsed=KJ?.uraiTempelPeserta?KJ.uraiTempelPeserta(teks):[];
+    if(!parsed.length)throw new Error("Tempel minimal 1 baris peserta terlebih dahulu.");
+    top.peserta=(top.peserta||[]).filter(r=>String(r.nama||"").trim()||String(r.instansi||"").trim()||String(r.jabatan||"").trim());
+    parsed.forEach(r=>top.peserta.push({id:"",nama:r.nama||"",instansi:r.instansi||"",jabatan:r.jabatan||""}));
+    top.tempelOpen=false;top.tempelTeks="";
+    hpOverlay();return true;
+  }
   if(d.hstep!==undefined){const i=$("input",t.closest(".stp"));i.value=HPL.step(i.value,+d.hstep);hpLaporSync(top);const s=$("small",t.closest(".hnum"));if(s)s.textContent=s.textContent.replace(/ · belum diketahui$/,"")+(i.value===""?" · belum diketahui":"");return true;}
   if(d.hunitsel!==undefined){unitSel.value=d.hunitsel;unit=d.hunitsel;active="";hdraft={};hpBack(1);return true;}
   return false;
@@ -2041,6 +2468,12 @@ hpRoot.addEventListener("change",e=>{
     const el=e.target.closest(".hied"),x=el&&pdraft?.inds[+el.dataset.hidx];if(!x)return;
     hpProgSync(f);
     if(e.target.value){x.measure=e.target.value;x.lastStd=e.target.value;x.customSatuan=false;}
+    hpOverlay();
+  }else if(f?.id==="hpLap"&&e.target.matches("[data-hekst-tog]")){
+    const top=hpTop();if(!top)return;
+    hpLaporSync(top);
+    top.adaEksternal=!!e.target.checked;
+    if(top.adaEksternal&&(!Array.isArray(top.peserta)||!top.peserta.length))top.peserta=[{id:"",nama:"",instansi:"",jabatan:""}];
     hpOverlay();
   }
 });
@@ -2359,7 +2792,8 @@ function tnyBukaDraf(jenis,d,dariSuara){
   if(!owned()){tny.m.push({r:"b",t:"Hanya PIC unit yang bisa membuat atau mengubah kegiatan dan program. Akun ini hanya bisa melihat.",e:true});hpTanyaGambar();return;}
   if(TNY_LANJUT[jenis]){const c=tnyPeriksa(jenis,d);if(c.galat){tny.m.push({r:"b",t:c.galat,e:true});hpTanyaGambar();return;}tnyPindahUnit(c.unit);TNY_LANJUT[jenis](d,c);return;}
   if(jenis==="program"){
-    pdraft={name:d.name||"",goal:d.goal||"",inds:(d.inds||[]).map(x=>({name:x.name||"",measure:x.measure||"",method:HPMETHOD[x.method]?x.method:"MANUAL",definition:x.definition||""})),
+    const KJ=globalThis.CEDC_KEGIATAN_JENIS,at=KJ?.adalahJenis?.(d.activityType)?d.activityType:"";
+    pdraft={editId:"",name:d.name||"",goal:d.goal||"",activityType:at,inds:(d.inds||[]).map(x=>{const me=x.measure||"",std=typeof hpSatMatch==="function"?hpSatMatch(me):"";return {name:x.name||"",measure:me,method:HPMETHOD[x.method]?x.method:"MANUAL",definition:x.definition||"",customSatuan:!!(me&&!std),lastStd:std||""};}),
       open:-1,hint:d.name||"",jadwal:{mode:d.jadwal?.mode||"activity",bulan:d.jadwal?.bulan||[]}};
     hpOpen("program",{from:"tanya"},true);return;
   }
@@ -2409,10 +2843,10 @@ const TNY_LANJUT={
   laporan:(d,{p})=>{
     const mo=/^\d{4}-\d{2}$/.test(d.bulan||"")?d.bulan:hs.m;
     hpOpen("lengkapi",{id:p.id,m:mo},true);
-    const f=$("#hpRep");if(!f)return;const lewat=[];
+    const f=$("#hpRep"),CI=globalThis.CEDC_INDIKATOR;if(!f)return;const lewat=[];
     const isi=(n,v)=>{const el=f.querySelector('[name="'+CSS.escape(n)+'"]');if(!el||el.readOnly||v===null||v===undefined||v==="")return false;el.value=String(v);return true;};
     (d.nilai||[]).forEach(x=>{const i=tnyCocok(p.indicators,x.indikator);if(!i){lewat.push(x.indikator);return;}
-      isi("target-"+i.id,x.target);if(i.method==="MANUAL")isi("actual-"+i.id,x.realisasi);if(i.method==="STAGE")isi("stage-"+i.id,x.tahap);});
+      isi("target-"+i.id,x.target);if(i.method==="MANUAL"&&!CI?.otomatisUnik?.(i.id))isi("actual-"+i.id,x.realisasi);if(i.method==="STAGE")isi("stage-"+i.id,x.tahap);});
     if(d.catatan)isi("notes",d.catatan);
     hpRepSync(f);
     if(lewat.length)tny.m.push({r:"b",t:"Indikator "+lewat.join(", ")+" tidak ada di program "+p.name+", jadi tidak diisi."});
