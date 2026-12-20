@@ -795,6 +795,68 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
 .hunik-list b{display:block;font-weight:600;color:var(--p);margin-bottom:4px}
 .hunik-list ul{margin:0;padding-left:18px;display:grid;gap:2px}
 .hunik-list li{color:var(--onv);word-break:break-word}
+/* Tahap 3: pustaka isian tambahan, pemilih 3 tingkat, usulan isian, dan isian khusus program */
+.hpustaka-bar{margin:0 0 12px;display:flex;flex-wrap:wrap;gap:8px}
+.wph-acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:26px}
+.wph .wph-acts .hfill,.wph .wph-acts .hob{margin-top:0}
+.hpustaka-btn{display:inline-flex;align-items:center;gap:7px;background:#fff;border:1px solid var(--olv);color:var(--p)}
+.hpustaka-btn:hover{background:var(--low)}
+.hpustaka-bdg{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:999px;background:var(--p);color:#fff;font-size:11.5px;font-weight:700;padding:0 6px}
+.hpinned-wrap{gap:6px;margin-bottom:6px}
+.hextra-list{display:grid;gap:10px;margin-top:8px}
+.hextra-card{background:#fff;border:1px solid var(--olv);border-radius:16px;padding:12px 13px;min-width:0;display:grid;gap:8px}
+.hextra-card .fl{margin-bottom:0}
+.hextra-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.hextra-head>b{font-size:14.5px;font-weight:600;color:var(--on);margin-right:auto;min-width:0;overflow-wrap:anywhere}
+.hextra-tags{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.hlab.hextra-pin{font-size:11.5px;padding:2px 9px;background:var(--pc);border-color:var(--pc);color:var(--p)}
+.hlab.hextra-priv{font-size:11.5px;padding:2px 9px;background:var(--tc);border-color:var(--tc);color:var(--on-tc)}
+.hlab.hextra-arch{font-size:11.5px;padding:2px 9px;background:var(--low);border-color:var(--olv);color:var(--onv)}
+.hextra-num{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hextra-unit{font-size:13.5px;color:var(--onv);font-weight:500}
+.hextra-opts{gap:6px}
+.hextra-ro{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;background:var(--low);border:1px solid var(--hi);border-radius:12px;padding:9px 12px}
+.hextra-ro span{font-weight:600;color:var(--on)}
+.hextra-ro small{font-size:12px;color:var(--onv)}
+.hextra-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.hextra-ok{background:var(--okc);color:var(--ok);border:1px solid var(--okc)}
+.hextra-pick{background:#fff;border:1.5px solid var(--p);border-radius:18px;padding:12px 13px;margin-top:10px;display:grid;gap:10px;min-width:0}
+.hextra-pick-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hextra-pick-top b{font-size:14.5px;font-weight:600;color:var(--p)}
+.hextra-pick .fl{margin-bottom:0}
+.hextra-tier{display:grid;gap:6px;margin-top:4px}
+.hextra-tier-h{font-size:11.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--onv);margin-top:4px}
+.hextra-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;background:#fff;border:1px solid var(--olv);border-radius:12px;padding:9px 12px;text-align:left;color:var(--on)}
+.hextra-opt:hover{background:var(--low);border-color:var(--p)}
+.hextra-opt .bd{flex:1;min-width:0}
+.hextra-opt .bd b{display:block;font-size:14px;font-weight:600;color:var(--on);overflow-wrap:anywhere}
+.hextra-opt .bd small{display:block;font-size:12px;color:var(--onv);margin-top:1px}
+.hextra-add-tag{font-size:12.5px;font-weight:600;color:var(--p);white-space:nowrap;flex:none}
+.hextra-pick-foot{border-top:1px solid var(--hi);padding-top:4px}
+.hextra-pick-foot .hlink{padding:6px 0}
+.husulan-box{background:var(--low);border:1px solid var(--olv);border-radius:16px;padding:12px;display:grid;gap:8px;min-width:0}
+.husulan-box .fl{margin-bottom:0}
+.hpriv{font-style:normal;font-size:12px;color:var(--t)}
+/* Halaman penuh Kelola pustaka isian (Admin) */
+.hpustaka-tabs{max-width:440px;margin:8px 0 14px}
+.hpust-list,.hpust-hist{display:grid;gap:12px;margin-top:8px}
+.hpustaka-card{background:#fff;border:1px solid var(--olv);border-radius:18px;padding:14px 16px;display:grid;gap:10px;min-width:0}
+.hpustaka-card .fl{margin-bottom:0}
+.hpust-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--onv)}
+.hpust-meta .hlab{margin-left:auto;font-size:12px;padding:2px 10px}
+.hpust-reason{margin:0;font-size:13.5px;color:var(--on);background:var(--low);border-radius:12px;padding:8px 11px}
+.hpust-grid{display:grid;gap:10px}
+.hpust-jwrap{gap:6px}
+.hpust-top-acts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.hpustaka-item{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border:1px solid var(--olv);border-radius:14px;padding:11px 14px;margin-bottom:8px;min-width:0}
+.hpustaka-item.arch{background:var(--low);opacity:.9}
+.hpustaka-item>div{flex:1;min-width:0}
+.hpustaka-item b{display:block;font-size:14.5px;font-weight:600;color:var(--on);overflow-wrap:anywhere}
+.hpustaka-item small{display:block;font-size:12.5px;color:var(--onv);margin-top:2px;overflow-wrap:anywhere}
+.hpustaka-item code{font-size:12px;background:var(--low);border:1px solid var(--hi);border-radius:6px;padding:1px 5px;color:var(--p)}
+@media (min-width:900px){
+  .hpust-grid{grid-template-columns:1.3fr 180px 1.2fr}
+}
 
 /* Versi web (900 px ke atas) di atas kerangka HP. (c) CEDC UNPRI.
    Rujukan wajib: "Rujukan visual web portal CEDC" revisi 1 dan 2 (7 Des 2026). */

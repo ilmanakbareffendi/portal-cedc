@@ -270,6 +270,495 @@
   };
 });
 
+// Pustaka isian tambahan siap pilih, rekomendasi bertingkat, validasi usulan,
+// dan pemasangan 14 isian awal (Tahap 3, to-do 42).
+// Modul UMD murni: jalan di Node, Apps Script, dan browser tanpa DOM/jaringan. (c) CEDC UNPRI.
+(function(root, build){
+  const kj=typeof module!=="undefined"&&module.exports?require("./kegiatan_jenis.js"):root.CEDC_KEGIATAN_JENIS;
+  const api=build(kj);
+  if(typeof module!=="undefined"&&module.exports) module.exports=api;
+  else root.CEDC_PUSTAKA=api;
+})(typeof globalThis!=="undefined"?globalThis:this,function(KJ){
+  "use strict";
+  const JENIS_SAH=new Set(["acara","kunjungan","rapat","layanan","dokumen"]);
+  const adalahJenis=k=>KJ&&typeof KJ.adalahJenis==="function"?KJ.adalahJenis(k):JENIS_SAH.has(k);
+  const dariKatalog=id=>KJ&&typeof KJ.dariKatalog==="function"?KJ.dariKatalog(id):"";
+
+  const TIPE_ISIAN=Object.freeze(["number","select","text"]);
+  const LABEL_TIPE=Object.freeze({number:"Angka",select:"Pilihan",text:"Teks"});
+  const TIER_LABEL=Object.freeze({
+    1:"Dipakai di program ini",
+    2:"Sering dipakai di kegiatan sejenis",
+    3:"Isian lain di pustaka"
+  });
+  const ACTOR="tahap3-pustaka@sistem.test";
+  const FIELD_ID_RE=/^[a-z0-9][a-z0-9_]{1,59}$/;
+
+  const adalahFieldId=id=>typeof id==="string"&&FIELD_ID_RE.test(id);
+
+  const buatFieldId=(label,existingSet)=>{
+    const used=existingSet instanceof Set
+      ?existingSet
+      :new Set(Array.isArray(existingSet)?existingSet:(existingSet&&typeof existingSet==="object"?Object.keys(existingSet):[]));
+    let base=String(label||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+      .replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"").replace(/_+/g,"_");
+    base=base.slice(0,60).replace(/_+$/g,"");
+    if(base.length<2) base="isian";
+    if(!used.has(base)) return base;
+    for(let n=2;;n++){
+      const suffix="_"+n;
+      let head=base.slice(0,60-suffix.length).replace(/_+$/g,"");
+      if(!head) head="isian".slice(0,60-suffix.length);
+      const cand=head+suffix;
+      if(cand.length>=2&&!used.has(cand)) return cand;
+    }
+  };
+
+  const normalisasiOpsi=raw=>{
+    let list=[];
+    if(Array.isArray(raw)){
+      list=raw;
+    }else if(typeof raw==="string"){
+      const s=raw.trim();
+      if(!s) return [];
+      if(s.startsWith("[")){
+        try{
+          const parsed=JSON.parse(s);
+          if(Array.isArray(parsed)) list=parsed;
+          else list=s.includes("|")?s.split("|"):s.split(",");
+        }catch(e){
+          list=s.includes("|")?s.split("|"):s.split(",");
+        }
+      }else if(s.includes("|")){
+        list=s.split("|");
+      }else{
+        list=s.split(",");
+      }
+    }
+    const out=[],seen=new Set();
+    list.forEach(x=>{
+      const t=String(x==null?"":x).trim();
+      if(t&&!seen.has(t)){seen.add(t);out.push(t);}
+    });
+    return out;
+  };
+
+  const normalisasiActivityTypes=raw=>{
+    let list=[];
+    if(Array.isArray(raw)){
+      list=raw;
+    }else if(typeof raw==="string"){
+      const s=raw.trim();
+      if(!s) return [];
+      if(s.startsWith("[")){
+        try{
+          const parsed=JSON.parse(s);
+          if(Array.isArray(parsed)) list=parsed;
+          else list=s.split(",");
+        }catch(e){
+          list=s.split(",");
+        }
+      }else{
+        list=s.split(",");
+      }
+    }
+    const out=[],seen=new Set();
+    list.forEach(x=>{
+      const t=String(x==null?"":x).trim();
+      if(t&&!seen.has(t)){seen.add(t);out.push(t);}
+    });
+    return out;
+  };
+
+  const normalisasiItem=row=>{
+    const r=row&&typeof row==="object"?row:{};
+    const field_id=String(r.field_id||"").trim();
+    const label=String(r.label||"").trim();
+    const field_type=TIPE_ISIAN.includes(r.field_type)?r.field_type:"text";
+    const rawUoo=r.unit_or_options==null?"":String(r.unit_or_options).trim();
+    let unit_or_options="",unit="",options=[],placeholder="";
+    if(field_type==="number"){
+      unit=rawUoo||String(r.unit||"").trim();
+      unit_or_options=unit;
+    }else if(field_type==="select"){
+      options=normalisasiOpsi(rawUoo||(Array.isArray(r.options)?r.options:""));
+      unit_or_options=options.join(" | ");
+    }else{
+      placeholder=rawUoo||String(r.placeholder||"").trim();
+      unit_or_options=placeholder;
+    }
+    const activity_types=normalisasiActivityTypes(r.activity_types);
+    const is_private=r.is_private===true||r.is_private==="TRUE";
+    const status=r.status==="archived"?"archived":"active";
+    const nSort=Number(r.sort_order);
+    const sort_order=Number.isFinite(nSort)&&nSort>=0?Math.trunc(nSort):0;
+    const created_by=String(r.created_by||"").trim();
+    const updated_at=String(r.updated_at||"").trim();
+    return {
+      field_id,
+      label,
+      field_type,
+      unit_or_options,
+      unit,
+      options,
+      placeholder,
+      activity_types,
+      is_private,
+      status,
+      sort_order,
+      created_by,
+      updated_at
+    };
+  };
+
+  const freezeItem=o=>{
+    const n=normalisasiItem(o);
+    Object.freeze(n.options);
+    Object.freeze(n.activity_types);
+    return Object.freeze(n);
+  };
+
+  const PUSTAKA_AWAL=Object.freeze([
+    {field_id:"moda_pelaksanaan",label:"Moda pelaksanaan",field_type:"select",unit_or_options:"Luring (tatap muka) | Daring (online) | Hibrida",activity_types:[],is_private:false,sort_order:1},
+    {field_id:"perusahaan_peserta",label:"Jumlah perusahaan atau mitra peserta",field_type:"number",unit_or_options:"perusahaan",activity_types:["acara","kunjungan"],is_private:false,sort_order:2},
+    {field_id:"lowongan_tersedia",label:"Jumlah lowongan tersedia",field_type:"number",unit_or_options:"lowongan",activity_types:["acara","layanan"],is_private:false,sort_order:3},
+    {field_id:"pelamar_masuk",label:"Jumlah pelamar atau pendaftar",field_type:"number",unit_or_options:"orang",activity_types:["acara","layanan"],is_private:false,sort_order:4},
+    {field_id:"peserta_mahasiswa",label:"Jumlah peserta mahasiswa",field_type:"number",unit_or_options:"mahasiswa",activity_types:["acara","layanan"],is_private:false,sort_order:5},
+    {field_id:"peserta_alumni",label:"Jumlah peserta alumni",field_type:"number",unit_or_options:"alumni",activity_types:["acara","layanan"],is_private:false,sort_order:6},
+    {field_id:"peserta_dosen",label:"Jumlah peserta dosen",field_type:"number",unit_or_options:"dosen",activity_types:["acara","rapat","layanan"],is_private:false,sort_order:7},
+    {field_id:"prodi_terlibat",label:"Program studi terlibat",field_type:"text",unit_or_options:"mis. Teknik Informatika, Manajemen",activity_types:["acara","rapat","kunjungan"],is_private:false,sort_order:8},
+    {field_id:"bentuk_tindak_lanjut",label:"Bentuk tindak lanjut",field_type:"select",unit_or_options:"Penandatanganan MoU/MoA | Jadwal pertemuan lanjutan | Pengiriman proposal | Implementasi magang/rekrutmen | Penyusunan laporan | Lainnya",activity_types:["kunjungan","rapat"],is_private:false,sort_order:9},
+    {field_id:"skor_kepuasan",label:"Skor kepuasan peserta",field_type:"number",unit_or_options:"skor",activity_types:["acara","layanan"],is_private:false,sort_order:10},
+    {field_id:"media_publikasi",label:"Media publikasi",field_type:"select",unit_or_options:"Instagram CEDC | Website UNPRI | WhatsApp Grup | Prima Opportunities Hub | Media eksternal | Belum dipublikasikan",activity_types:["acara","kunjungan","layanan"],is_private:false,sort_order:11},
+    {field_id:"tautan_publikasi",label:"Tautan publikasi atau berita",field_type:"text",unit_or_options:"URL berita atau unggahan",activity_types:["acara","kunjungan"],is_private:true,sort_order:12},
+    {field_id:"sumber_anggaran",label:"Sumber pembiayaan",field_type:"select",unit_or_options:"Anggaran CEDC | Mitra/Sponsor | Mandiri/Tanpa biaya | Bersama fakultas",activity_types:[],is_private:false,sort_order:13},
+    {field_id:"hasil_kesepakatan",label:"Poin kesepakatan utama",field_type:"text",unit_or_options:"Ringkas 1 sampai 2 poin",activity_types:["kunjungan","rapat"],is_private:true,sort_order:14}
+  ].map(freezeItem));
+
+  const validasiUnitOrOptions=(fieldType,rawUoo,rawAlt)=>{
+    const val=rawUoo!=null?rawUoo:(rawAlt!=null?rawAlt:"");
+    if(fieldType==="number"){
+      if(typeof val==="boolean"||typeof val==="object") throw new Error("Isian bertipe Angka wajib memiliki satuan.");
+      const u=String(val).trim();
+      if(!u) throw new Error("Isian bertipe Angka wajib memiliki satuan.");
+      if(u.length>40) throw new Error("Satuan isian maksimal 40 karakter.");
+      return {unit_or_options:u,unit:u,options:[],placeholder:""};
+    }
+    if(fieldType==="select"){
+      const src=rawUoo!=null?rawUoo:rawAlt;
+      const opts=normalisasiOpsi(src);
+      if(opts.length<1) throw new Error("Isian bertipe Pilihan wajib memiliki minimal 1 opsi.");
+      return {unit_or_options:opts.join(" | "),unit:"",options:opts,placeholder:""};
+    }
+    if(typeof val==="boolean"||typeof val==="object") throw new Error("Petunjuk isian teks maksimal 120 karakter.");
+    const hint=String(val).trim();
+    if(hint.length>120) throw new Error("Petunjuk isian teks maksimal 120 karakter.");
+    return {unit_or_options:hint,unit:"",options:[],placeholder:hint};
+  };
+
+  const validasiActivityTypes=raw=>{
+    const list=normalisasiActivityTypes(raw);
+    list.forEach(t=>{
+      if(!adalahJenis(t)) throw new Error("Jenis kegiatan tidak valid: "+t+".");
+    });
+    return list;
+  };
+
+  const validasiItemPustaka=input=>{
+    if(!input||typeof input!=="object"||Array.isArray(input)) throw new Error("Data item pustaka tidak valid.");
+    const label=String(input.label??"").trim();
+    if(!label||label.length>90) throw new Error("Nama isian wajib diisi (1 sampai 90 karakter).");
+    const field_type=String(input.field_type||"").trim();
+    if(!TIPE_ISIAN.includes(field_type)) throw new Error("Tipe isian harus number, select, atau text.");
+    const rawUoo=input.unit_or_options!==undefined?input.unit_or_options:undefined;
+    const rawAlt=field_type==="number"?input.unit:(field_type==="select"?input.options:input.placeholder);
+    const uoo=validasiUnitOrOptions(field_type,rawUoo,rawAlt);
+    const activity_types=validasiActivityTypes(input.activity_types);
+    if(input.is_private!==undefined&&typeof input.is_private!=="boolean") throw new Error("Nilai is_private harus boolean.");
+    const is_private=input.is_private===true;
+    const status=input.status===undefined?"active":String(input.status).trim();
+    if(status!=="active"&&status!=="archived") throw new Error("Status isian pustaka harus active atau archived.");
+    const sortRaw=input.sort_order===undefined?0:input.sort_order;
+    if(sortRaw===null||typeof sortRaw==="boolean"||typeof sortRaw==="object") throw new Error("Urutan isian (sort_order) harus bilangan bulat nol atau lebih.");
+    const sort_order=Number(sortRaw);
+    if(!Number.isInteger(sort_order)||sort_order<0) throw new Error("Urutan isian (sort_order) harus bilangan bulat nol atau lebih.");
+    const field_id=input.field_id!==undefined&&String(input.field_id).trim()!==""?String(input.field_id).trim():"";
+    if(field_id&&!adalahFieldId(field_id)) throw new Error("ID isian tidak valid (gunakan huruf kecil, angka, dan garis bawah, 2 sampai 60 karakter).");
+    return {
+      field_id,
+      label,
+      field_type,
+      ...uoo,
+      activity_types,
+      is_private,
+      status,
+      sort_order
+    };
+  };
+
+  const validasiUsulan=input=>{
+    if(!input||typeof input!=="object"||Array.isArray(input)) throw new Error("Data usulan isian tidak valid.");
+    const label=String(input.label??"").trim();
+    if(label.length<2||label.length>90) throw new Error("Nama isian yang diusulkan wajib diisi (2 sampai 90 karakter).");
+    const field_type=String(input.field_type||"").trim();
+    if(!TIPE_ISIAN.includes(field_type)) throw new Error("Tipe isian harus number, select, atau text.");
+    const rawUoo=input.unit_or_options!==undefined?input.unit_or_options:undefined;
+    const rawAlt=field_type==="number"?input.unit:(field_type==="select"?input.options:input.placeholder);
+    const uoo=validasiUnitOrOptions(field_type,rawUoo,rawAlt);
+    const reason=String(input.reason??"").trim();
+    if(reason.length<3||reason.length>300) throw new Error("Alasan usulan wajib diisi (3 sampai 300 karakter).");
+    const activity_types=validasiActivityTypes(input.activity_types);
+    if(input.is_private!==undefined&&typeof input.is_private!=="boolean") throw new Error("Nilai is_private harus boolean.");
+    const is_private=input.is_private===true;
+    return {
+      label,
+      field_type,
+      ...uoo,
+      reason,
+      activity_types,
+      is_private
+    };
+  };
+
+  const toPustakaMap=src=>{
+    if(src instanceof Map) return src;
+    const m=new Map();
+    if(Array.isArray(src)){
+      src.forEach(item=>{
+        if(!item||!item.field_id) return;
+        const n=normalisasiItem(item);
+        m.set(n.field_id,n);
+      });
+    }else if(src&&typeof src==="object"){
+      Object.entries(src).forEach(([k,v])=>{
+        if(!v) return;
+        const n=normalisasiItem({...v,field_id:v.field_id||k});
+        m.set(k,n);
+      });
+    }
+    return m;
+  };
+
+  const validasiExtras=(extras,pustakaMap,opts={})=>{
+    if(extras===null||extras===undefined) return {};
+    if(typeof extras!=="object"||Array.isArray(extras)) throw new Error("Format isian tambahan (extras) tidak valid.");
+    const pMap=toPustakaMap(pustakaMap);
+    const curExtras=opts.curExtras&&typeof opts.curExtras==="object"?opts.curExtras:{};
+    const allowArchived=opts.allowArchived===true;
+    const out={};
+
+    Object.entries(extras).forEach(([fid,rawVal])=>{
+      const defRaw=pMap.get(fid);
+      if(!defRaw) throw new Error("Isian tambahan '"+fid+"' tidak terdaftar di pustaka isian.");
+      const def=defRaw.options&&defRaw.unit_or_options!==undefined?defRaw:normalisasiItem(defRaw);
+      if(rawVal===null||rawVal===undefined||(typeof rawVal==="string"&&rawVal.trim()==="")) return;
+
+      let cleanVal;
+      if(def.field_type==="number"){
+        if(typeof rawVal==="boolean"||typeof rawVal==="object") throw new Error(def.label+": harus berupa angka nol atau lebih.");
+        const n=Number(typeof rawVal==="string"?rawVal.trim():rawVal);
+        if(!Number.isFinite(n)||n<0) throw new Error(def.label+": harus berupa angka nol atau lebih.");
+        cleanVal=n;
+      }else if(def.field_type==="select"){
+        if(typeof rawVal==="boolean"||typeof rawVal==="object") throw new Error(def.label+": pilihan tidak valid.");
+        const s=String(rawVal).trim();
+        const optsList=Array.isArray(def.options)&&def.options.length?def.options:normalisasiOpsi(def.unit_or_options);
+        const match=optsList.find(o=>o===s)||optsList.find(o=>o.toLowerCase()===s.toLowerCase());
+        if(!match) throw new Error(def.label+": pilihan '"+s+"' tidak tersedia di pustaka.");
+        cleanVal=match;
+      }else{
+        if(typeof rawVal==="boolean"||typeof rawVal==="object") throw new Error(def.label+": harus berupa teks.");
+        const s=String(rawVal).trim();
+        if(s.length>500) throw new Error(def.label+": teks maksimal 500 karakter.");
+        cleanVal=s;
+      }
+
+      if(def.status==="archived"&&!allowArchived){
+        const hasPrev=Object.prototype.hasOwnProperty.call(curExtras,fid)&&curExtras[fid]!==null&&curExtras[fid]!==undefined&&String(curExtras[fid]).trim()!=="";
+        let sameAsPrev=false;
+        if(hasPrev){
+          const prevRaw=curExtras[fid];
+          if(def.field_type==="number"){
+            const prevNum=typeof prevRaw==="boolean"?NaN:Number(typeof prevRaw==="string"?prevRaw.trim():prevRaw);
+            sameAsPrev=Number.isFinite(prevNum)&&prevNum===cleanVal;
+          }else{
+            sameAsPrev=String(prevRaw).trim()===String(cleanVal).trim();
+          }
+        }
+        if(!sameAsPrev){
+          throw new Error("Isian '"+def.label+"' sudah diarsipkan dan tidak dapat ditambah atau diubah.");
+        }
+      }
+      out[fid]=cleanVal;
+    });
+
+    return out;
+  };
+
+  const urutkanSaran=(pustaka,ctx={})=>{
+    const exclude=new Set(Array.isArray(ctx.excludeFieldIds)?ctx.excludeFieldIds:(ctx.excludeFieldIds instanceof Set?ctx.excludeFieldIds:[]));
+    const search=String(ctx.search??ctx.q??"").trim().toLowerCase();
+    const targetPid=String(ctx.programId||"").trim();
+    const targetType=String(ctx.activityType||"").trim();
+
+    const progTypeMap=new Map();
+    if(ctx.programs instanceof Map){
+      ctx.programs.forEach((p,k)=>{
+        const t=typeof p==="string"?p:(p&&(p.activityType||p.activity_type)||"");
+        if(t) progTypeMap.set(k,t);
+      });
+    }else if(Array.isArray(ctx.programs)){
+      ctx.programs.forEach(p=>{
+        if(!p) return;
+        const pid=p.id||p.program_id;
+        const t=p.activityType||p.activity_type||"";
+        if(pid&&t) progTypeMap.set(pid,t);
+      });
+    }else if(ctx.programs&&typeof ctx.programs==="object"){
+      Object.entries(ctx.programs).forEach(([k,v])=>{
+        const t=typeof v==="string"?v:(v&&(v.activityType||v.activity_type)||"");
+        if(t) progTypeMap.set(k,t);
+      });
+    }
+    const resolveProgramType=pid=>progTypeMap.get(pid)||dariKatalog(pid)||"";
+
+    const progCounts=new Map(),typeCounts=new Map();
+    (ctx.activities||[]).forEach(a=>{
+      if(!a||!a.extras||typeof a.extras!=="object") return;
+      const pid=String(a.program||a.program_id||"").trim();
+      const inProg=!!(targetPid&&pid===targetPid);
+      const inType=!!(targetType&&pid&&resolveProgramType(pid)===targetType);
+      if(!inProg&&!inType) return;
+      Object.entries(a.extras).forEach(([fid,val])=>{
+        if(val===null||val===undefined||(typeof val==="string"&&val.trim()==="")) return;
+        if(inProg) progCounts.set(fid,(progCounts.get(fid)||0)+1);
+        if(inType) typeCounts.set(fid,(typeCounts.get(fid)||0)+1);
+      });
+    });
+
+    const items=(pustaka||[]).map(normalisasiItem).filter(item=>{
+      if(item.status!=="active") return false;
+      if(exclude.has(item.field_id)) return false;
+      if(search){
+        const hay=(item.label+" "+item.field_id+" "+item.unit_or_options).toLowerCase();
+        if(!hay.includes(search)) return false;
+      }
+      return true;
+    }).map(item=>{
+      const usedInProgram=progCounts.get(item.field_id)||0;
+      const usedInSameType=typeCounts.get(item.field_id)||0;
+      const hasTypeTag=!!(targetType&&item.activity_types.includes(targetType));
+      let tier=3;
+      if(usedInProgram>0) tier=1;
+      else if(targetType&&(usedInSameType>0||hasTypeTag)) tier=2;
+      return {
+        ...item,
+        tier,
+        tierLabel:TIER_LABEL[tier],
+        usedInProgram,
+        usedInSameType
+      };
+    });
+
+    items.sort((a,b)=>{
+      if(a.tier!==b.tier) return a.tier-b.tier;
+      if(a.tier===1&&b.usedInProgram!==a.usedInProgram) return b.usedInProgram-a.usedInProgram;
+      if(a.tier===2){
+        if(b.usedInSameType!==a.usedInSameType) return b.usedInSameType-a.usedInSameType;
+        const aTag=a.activity_types.includes(targetType)?1:0;
+        const bTag=b.activity_types.includes(targetType)?1:0;
+        if(bTag!==aTag) return bTag-aTag;
+      }
+      if(a.sort_order!==b.sort_order) return a.sort_order-b.sort_order;
+      return a.label.localeCompare(b.label);
+    });
+
+    return items;
+  };
+
+  const kelompokkanSaran=(pustaka,ctx={})=>{
+    const sorted=urutkanSaran(pustaka,ctx);
+    return [1,2,3].map(tier=>({
+      tier,
+      label:TIER_LABEL[tier],
+      items:sorted.filter(x=>x.tier===tier)
+    })).filter(g=>g.items.length>0);
+  };
+
+  const pasang=(repo,items=PUSTAKA_AWAL)=>repo.batch(()=>{
+    repo.assertReady();
+    const schemaRef=typeof module!=="undefined"&&module.exports?require("./schema.js"):(typeof globalThis!=="undefined"?globalThis.CEDC_SCHEMA:null);
+    if(schemaRef&&typeof schemaRef.ensureHeaders==="function"){
+      schemaRef.ensureHeaders(repo.store,["PUSTAKA_ISIAN"]);
+    }else if(!repo.store.hasTab("PUSTAKA_ISIAN")){
+      repo.store.createTab("PUSTAKA_ISIAN");
+      repo.store.setHeader("PUSTAKA_ISIAN",["field_id","label","field_type","unit_or_options","activity_types","is_private","status","sort_order","created_by","updated_at","dataset"]);
+    }
+    const ds=repo.dataset;
+    const existingRows=repo.store.read("PUSTAKA_ISIAN").filter(r=>r.dataset===ds);
+    const existingIds=new Set(existingRows.map(r=>r.field_id));
+    const at=repo.clock();
+    const toInsert=[];
+    let dipasang=0,dilewati=0;
+    const list=Array.isArray(items)?items:[];
+    list.forEach(raw=>{
+      const item=normalisasiItem(raw);
+      if(!item.field_id||existingIds.has(item.field_id)){dilewati++;return;}
+      existingIds.add(item.field_id);
+      toInsert.push({
+        field_id:item.field_id,
+        label:item.label,
+        field_type:item.field_type,
+        unit_or_options:item.unit_or_options,
+        activity_types:item.activity_types.join(","),
+        is_private:!!item.is_private,
+        status:"active",
+        sort_order:item.sort_order,
+        created_by:"sistem@cedc",
+        updated_at:at,
+        dataset:ds
+      });
+      dipasang++;
+    });
+    if(toInsert.length){
+      repo.store.replaceWhere("PUSTAKA_ISIAN",()=>false,toInsert);
+      const logLen=repo.store.read("AUDIT_LOG").length;
+      repo.store.replaceWhere("AUDIT_LOG",()=>false,toInsert.map((r,i)=>({
+        change_id:"chg-"+String(logLen+1+i).padStart(6,"0"),
+        request_id:"pasang-tahap3-"+r.field_id,
+        actor:ACTOR,
+        entity_type:"pustaka",
+        entity_id:r.field_id,
+        action:"pasang-tahap3",
+        from_revision:null,
+        to_revision:1,
+        at,
+        result:"ok",
+        detail:"Pasang pustaka isian "+r.label
+      })));
+    }
+    return {dipasang,dilewati,total:list.length};
+  });
+
+  return {
+    PUSTAKA_AWAL,
+    TIPE_ISIAN,
+    LABEL_TIPE,
+    TIER_LABEL,
+    ACTOR,
+    adalahFieldId,
+    buatFieldId,
+    normalisasiOpsi,
+    normalisasiItem,
+    validasiItemPustaka,
+    validasiUsulan,
+    validasiExtras,
+    urutkanSaran,
+    kelompokkanSaran,
+    pasang
+  };
+});
+
 // Jadwal bulan aktif per program (keputusan Ilman 13 Des 2026). Modul murni: Node, Apps Script, dan UI portal.
 // Mode: monthly = Setiap bulan, months = Bulan tertentu (1-12), activity = Sesuai kegiatan.
 // Program AKTIF di bulan X bila: laporan X sudah tersimpan, ATAU diaktifkan manual untuk X, ATAU ada kegiatan
@@ -640,7 +1129,11 @@ const tstr=n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart
 // Data portal: muat dari server (Apps Script) atau lokal, simpan per catatan dengan revisi.
 let db;
 if(!live){const demo=typeof window.CEDC_DEMO==="function"?window.CEDC_DEMO():null;db=demo||ls.get(KEY,null);if(db?.v!==1)db=null;}
-db ||= live?{v:1,programs:[],activities:[],reports:[]}:m.initial();
+db ||= live?{v:1,programs:[],activities:[],reports:[],pustaka:[],usulan:[]}:m.initial();
+db.pustaka||=[];db.usulan||=[];
+if(!live&&!db.pustaka.length&&globalThis.CEDC_PUSTAKA?.PUSTAKA_AWAL){
+  db.pustaka=globalThis.CEDC_PUSTAKA.PUSTAKA_AWAL.map(x=>globalThis.CEDC_PUSTAKA.normalisasiItem?globalThis.CEDC_PUSTAKA.normalisasiItem({...x,status:"active",created_by:"sistem@cedc",updated_at:""}):{...x,status:"active"});
+}
 let unit="CARU",sess=null,recordsLoaded=!live,cloudReady=!live,denied="",basi=false;// basi = data dari penyimpanan HP, belum diperbarui server (simpan ditahan)
 let cloudMsg=live?"Memuat laporan…":"Mode lokal: data tersimpan di browser ini.";
 const cloud=new Map(),recordRevs=new Map(),recordJobs=new Map();
@@ -689,6 +1182,9 @@ async function loadCloud(){
 
 /* akses data */
 const owned=()=>unit!=="ANALIS"&&!denied;
+const isAdmin=()=>!!(sess?.admin||String(sess?.email||"").toLowerCase()==="pusatkarir@unprimdn.ac.id");
+const activePustaka=()=>(Array.isArray(db.pustaka)?db.pustaka:[]).filter(x=>x&&x.status==="active").sort((a,b)=>(Number(a.sort_order)||0)-(Number(b.sort_order)||0)||String(a.label||"").localeCompare(String(b.label||""),"id"));
+const pustakaById=fid=>(Array.isArray(db.pustaka)?db.pustaka:[]).find(x=>x&&x.field_id===fid)||null;
 const act=id=>db.activities.find(a=>a.id===id);
 const prg=id=>db.programs.find(p=>p.id===id);
 const programs=()=>db.programs.filter(p=>unit==="ANALIS"||p.unit===unit).sort((a,b)=>a.name.localeCompare(b.name,"id"));
@@ -1434,7 +1930,7 @@ const HPKEY="cedc-portal-tampilan",hpMq=matchMedia("(min-width: 900px)"),hpMqL=m
 const hpW=()=>hpMq.matches,hpVK=()=>VKEY+(hpW()?"-w":"-hp");
 const hpRoot=$("#hp"),hpMain=$("#hpMain"),hpSheet=$("#hpSheet"),hpFull=$("#hpFull"),hpScrim=$("#hpScrim");
 let hpMode=false,hs={s:"hari",v:"hari",d:today(),m:today().slice(0,7),st:[]},hpPending=null,hpLastS="";
-const HPS=["hari","agenda","laporan","tindakan"],HPV=["jadwal","hari","minggu","bulan"],HPFULL=["program","lengkapi","cari"];
+const HPS=["hari","agenda","laporan","tindakan"],HPV=["jadwal","hari","minggu","bulan"],HPFULL=["program","lengkapi","cari","pustaka"];
 let hpPref=ls.get(HPKEY,"auto");
 const hpSetPref=v=>{hpPref=v;ls.set(HPKEY,v);};
 const hpWant=()=>true;
@@ -1555,7 +2051,7 @@ function hpOverlay(){
   if(under&&hpFull.dataset.k!==under.o+(under.id||""))hpPaint(hpFull,under,true);else if(!full){hpFull.innerHTML="";delete hpFull.dataset.k;}
   if(!hpPaint(full?hpFull:hpSheet,top,full)){hs={...hs,st:hs.st.slice(0,-1)};hpReplace();hpOverlay();}
 }
-const HPF={buat:()=>hpBuat,pilih:()=>hpPilih,detail:()=>hpDetail,lapor:()=>hpLapor,akun:()=>hpAkun,program:()=>hpProgram,lengkapi:()=>hpLengkapi,cari:()=>hpCari,tanya:()=>hpTanya};
+const HPF={buat:()=>hpBuat,pilih:()=>hpPilih,detail:()=>hpDetail,lapor:()=>hpLapor,akun:()=>hpAkun,program:()=>hpProgram,lengkapi:()=>hpLengkapi,cari:()=>hpCari,tanya:()=>hpTanya,pustaka:()=>hpPustaka};
 function hpPaint(box,it,full){
   const f=HPF[it.o]?.();if(!f)return false;
   const same=box.dataset.k===it.o+(it.id||""),bs=box.scrollTop,hb=$(".hs-b",box)?.scrollTop||0;
@@ -1848,12 +2344,19 @@ function hpRing(n,t){
   const C=2*Math.PI*26,v=t?n/t:0;
   return '<svg class="hring" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26"/>'+(v?'<circle class="v" cx="32" cy="32" r="26" stroke-dasharray="'+(v*C).toFixed(1)+' '+C.toFixed(1)+'"/>':'')+'<text x="32" y="37">'+n+'/'+t+'</text></svg>';
 }
+function hpPustakaBtn(){
+  if(!recordsLoaded||!isAdmin())return "";
+  const pending=(Array.isArray(db.usulan)?db.usulan:[]).filter(u=>u.status==="pending").length;
+  return '<button type="button" class="hab hpustaka-btn" data-hact="pustaka-kelola">Kelola pustaka isian'+(pending?' <span class="hpustaka-bdg">'+pending+'</span>':"")+'</button>';
+}
 function hpLaporan(){
   const mo=hs.m,cur=today().slice(0,7),ps=progsDue(mo),all=unit==="ANALIS";
   let h='<section class="hpg"><div class="htop"><span class="sp"></span>'+hpTanyaBtn()+'<button type="button" class="hib" data-hact="cari" aria-label="Cari">'+J.cari+'</button>'+hpPill()+'</div><h1 class="h1">Laporan</h1><p class="hsub">Program bulanan '+(all?"CEDC, semua unit":"unit "+esc(unit))+'</p>';
   const months=Array.from({length:7},(_,i)=>addMonth(cur,i-5));if(!months.includes(mo))months.unshift(mo);
   h+='<div class="hmon" id="hpMon">'+months.map(x=>'<button type="button" data-hmonth="'+x+'" aria-pressed="'+(x===mo)+'">'+(x===mo?fMonth(x):B3[+x.slice(5,7)-1]+(x.slice(0,4)!==cur.slice(0,4)?" "+x.slice(2,4):""))+'</button>').join("")+'</div>';
   if(!recordsLoaded||(live&&!cloudReady&&cloudMsg.startsWith("Memuat")))return h+skel(5)+'</section>';
+  const pBtn=hpPustakaBtn();
+  if(pBtn)h+='<div class="hpustaka-bar">'+pBtn+'</div>';
   if(programs().length&&!ps.length)return h+hpEmpty("Tidak ada program wajib lapor","Program unit ini tidak dijadwalkan "+fMonth(mo)+" dan belum punya kegiatan terhubung.")+jadwalOff(mo)+'</section>';
   if(!ps.length)return h+hpEmpty("Belum ada program",owned()?"Buat program lewat tombol di bawah. Program tidak perlu punya agenda.":"Belum ada program terdaftar.")+(owned()?'<button type="button" class="hlink" data-hact="program-baru">'+J.plus+'Program baru</button>':'')+'</section>';
   const st=ps.map(p=>({p,...hpProgStat(p,mo)})),done=st.filter(x=>x.r).length,miss=st.filter(x=>!x.k.done).length,dl=addMonth(mo,1)+"-05";
@@ -1930,6 +2433,103 @@ async function hpSaveReport(form,button){
   const raw=Object.fromEntries(p.indicators.map(i=>[i.id,{target:d.get("target-"+i.id),actual:d.get("actual-"+i.id),stage:d.get("stage-"+i.id),noActivity:d.has("zero-"+i.id)}]));
   await saveReport(p,raw,d.get("notes"),button,mo);
 }
+function hpPustakaSync(top){
+  const root=$("#hpPustaka");if(!root||!top)return;
+  if(!top.editUsulan)top.editUsulan={};
+  $$("[data-husulan-card]",root).forEach(card=>{
+    const pid=card.dataset.husulanCard;if(!pid)return;
+    const cur=top.editUsulan[pid]||(top.editUsulan[pid]={});
+    const lbl=$("[data-husulan-edit-label]",card),typ=$("[data-husulan-edit-type]",card),unt=$("[data-husulan-edit-unit]",card),prv=$("[data-husulan-edit-priv]",card),nte=$("[data-husulan-note]",card);
+    if(lbl)cur.label=lbl.value;
+    if(typ)cur.field_type=typ.value;
+    if(unt)cur.unit_or_options=unt.value;
+    if(prv)cur.is_private=!!prv.checked;
+    if(nte)cur.admin_note=nte.value;
+  });
+  const adBox=$("[data-hpust-add-box]",root);
+  if(adBox){
+    const ad=top.addDraft||(top.addDraft={label:"",field_type:"number",unit_or_options:"",activity_types:[],is_private:false});
+    const nl=$("[data-hpust-new-label]",adBox),nt=$("[data-hpust-new-type]",adBox),nu=$("[data-hpust-new-unit]",adBox),np=$("[data-hpust-new-priv]",adBox);
+    if(nl)ad.label=nl.value;
+    if(nt)ad.field_type=nt.value;
+    if(nu)ad.unit_or_options=nu.value;
+    if(np)ad.is_private=!!np.checked;
+  }
+}
+function hpPustaka(top){
+  if(!isAdmin())return null;
+  if(!top.tab)top.tab="usulan";
+  if(!top.editUsulan)top.editUsulan={};
+  if(!top.addDraft)top.addDraft={label:"",field_type:"number",unit_or_options:"",activity_types:[],is_private:false};
+  const CP=globalThis.CEDC_PUSTAKA,KJ=globalThis.CEDC_KEGIATAN_JENIS;
+  const jenisList=KJ?.URUTAN_JENIS||["acara","kunjungan","rapat","layanan","dokumen"];
+  const allUsulan=Array.isArray(db.usulan)?db.usulan:[];
+  const pending=allUsulan.filter(u=>u.status==="pending");
+  const history=allUsulan.filter(u=>u.status!=="pending").slice(0,15);
+  const allPustaka=(Array.isArray(db.pustaka)?db.pustaka:[]).slice().sort((a,b)=>(Number(a.sort_order)||0)-(Number(b.sort_order)||0)||String(a.label||"").localeCompare(String(b.label||""),"id"));
+  const activeItems=allPustaka.filter(x=>x.status==="active");
+  const archivedItems=allPustaka.filter(x=>x.status==="archived");
+  let b='<div id="hpPustaka"><div class="hfh"><button type="button" class="hib" data-hclose aria-label="Tutup">'+J.x+'</button><h1 class="h2">Kelola pustaka isian</h1><span class="hfx">Admin CEDC</span></div>';
+  b+='<div class="seg2 hpustaka-tabs" role="tablist"><button type="button" role="tab" data-hpust-tab="usulan" aria-selected="'+(top.tab==="usulan")+'" aria-pressed="'+(top.tab==="usulan")+'">Usulan masuk'+(pending.length?" ("+pending.length+")":"")+'</button><button type="button" role="tab" data-hpust-tab="aktif" aria-selected="'+(top.tab==="aktif")+'" aria-pressed="'+(top.tab==="aktif")+'">Pustaka aktif ('+activeItems.length+')</button></div>';
+  if(top.tab==="usulan"){
+    if(!pending.length){
+      b+=hpEmpty("Belum ada usulan menunggu","Usulan isian baru dari PIC unit akan tampil di sini untuk ditinjau Admin.");
+    }else{
+      b+='<div class="hpust-list">'+pending.map(u=>{
+        if(!top.editUsulan[u.proposal_id]){
+          top.editUsulan[u.proposal_id]={label:u.label||"",field_type:u.field_type||"text",unit_or_options:u.unit_or_options||"",activity_types:Array.isArray(u.activity_types)?[...u.activity_types]:[],is_private:!!u.is_private,admin_note:u.admin_note||""};
+        }
+        const ed=top.editUsulan[u.proposal_id],edTypes=Array.isArray(ed.activity_types)?ed.activity_types:[];
+        const detLbl=ed.field_type==="number"?"Satuan":ed.field_type==="select"?"Pilihan (pisahkan | )":"Petunjuk (opsional)";
+        return '<div class="hpustaka-card" data-husulan-card="'+esc(u.proposal_id)+'">'+
+          '<div class="hpust-meta">'+hpU(u.unit_id)+'<span>'+esc(u.proposed_by||"")+'</span><span class="hlab">Menunggu</span></div>'+
+          '<p class="hpust-reason"><b>Alasan pengusul:</b> '+esc(u.reason||"-")+'</p>'+
+          '<div class="hpust-grid">'+
+          hpFl("Nama isian",'<input data-husulan-edit-label maxlength="90" value="'+esc(ed.label)+'">')+
+          hpFl("Tipe",'<select data-husulan-edit-type aria-label="Tipe isian">'+[["number","Angka"],["select","Pilihan"],["text","Teks"]].map(([k,l])=>'<option value="'+k+'"'+(ed.field_type===k?" selected":"")+'>'+l+'</option>').join("")+'</select>')+
+          hpFl(detLbl,'<input data-husulan-edit-unit maxlength="200" value="'+esc(ed.unit_or_options)+'">')+
+          '</div>'+
+          '<div class="hlbl m0">Jenis kegiatan <span class="hopt">(kosong = semua)</span></div>'+
+          '<div class="hchips wrap hpust-jwrap">'+jenisList.map(k=>{const on=edTypes.includes(k);return '<button type="button" class="hchip'+(on?" on":"")+'" data-husulan-edit-jenis="'+esc(k)+'" data-pid="'+esc(u.proposal_id)+'" aria-pressed="'+on+'">'+esc(k)+'</button>';}).join("")+'</div>'+
+          '<label class="hzero"><input type="checkbox" data-husulan-edit-priv'+(ed.is_private?" checked":"")+'> Data privat (hanya unit pemilik, Admin, dan Analis)</label>'+
+          hpFl("Catatan Admin (wajib jika menolak)",'<textarea data-husulan-note maxlength="300" rows="2" placeholder="Catatan untuk pengusul">'+esc(ed.admin_note)+'</textarea>')+
+          '<div class="hrowr"><button type="button" class="hab" data-husulan-reject="'+esc(u.proposal_id)+'">Tolak</button><button type="button" class="hab f" data-husulan-approve="'+esc(u.proposal_id)+'">Setujui &amp; masukkan ke pustaka</button></div>'+
+          '</div>';
+      }).join("")+'</div>';
+    }
+    if(history.length){
+      b+=hpSec("Riwayat tinjauan",history.length)+'<div class="hpust-hist">'+history.map(u=>'<div class="hpustaka-item"><div><b>'+esc(u.label)+'</b><small>'+esc(u.unit_id)+' · '+(u.status==="approved"?"Disetujui ("+esc(u.approved_field_id||"")+")":"Ditolak")+(u.admin_note?" · "+esc(u.admin_note):"")+'</small></div><span class="hlab'+(u.status==="approved"?" ok":"")+'">'+(u.status==="approved"?"Disetujui":"Ditolak")+'</span></div>').join("")+'</div>';
+    }
+  }else{
+    const ad=top.addDraft,adTypes=Array.isArray(ad.activity_types)?ad.activity_types:[];
+    const adLbl=ad.field_type==="number"?"Satuan":ad.field_type==="select"?"Pilihan (pisahkan | )":"Petunjuk (opsional)";
+    b+='<div class="hpust-top-acts"><button type="button" class="hab f" data-hpust-add-open>'+(top.addOpen?"Tutup formulir":"+ Tambah isian baru")+'</button></div>';
+    if(top.addOpen){
+      b+='<div class="hpustaka-card" data-hpust-add-box><div class="hlbl m0">Tambah isian baru langsung ke pustaka aktif</div>'+
+        '<div class="hpust-grid">'+
+        hpFl("Nama isian",'<input data-hpust-new-label maxlength="90" value="'+esc(ad.label||"")+'" placeholder="Misalnya Jumlah mitra hadir">')+
+        hpFl("Tipe",'<select data-hpust-new-type aria-label="Tipe isian baru">'+[["number","Angka"],["select","Pilihan"],["text","Teks"]].map(([k,l])=>'<option value="'+k+'"'+(ad.field_type===k?" selected":"")+'>'+l+'</option>').join("")+'</select>')+
+        hpFl(adLbl,'<input data-hpust-new-unit maxlength="200" value="'+esc(ad.unit_or_options||"")+'" placeholder="Satuan, pilihan |, atau petunjuk">')+
+        '</div>'+
+        '<div class="hlbl m0">Jenis kegiatan <span class="hopt">(kosong = semua)</span></div>'+
+        '<div class="hchips wrap hpust-jwrap">'+jenisList.map(k=>{const on=adTypes.includes(k);return '<button type="button" class="hchip'+(on?" on":"")+'" data-hpust-new-jenis="'+esc(k)+'" aria-pressed="'+on+'">'+esc(k)+'</button>';}).join("")+'</div>'+
+        '<label class="hzero"><input type="checkbox" data-hpust-new-priv'+(ad.is_private?" checked":"")+'> Data privat (hanya unit pemilik, Admin, dan Analis)</label>'+
+        '<div class="hrowr"><button type="button" class="hab" data-hpust-add-open>Batal</button><button type="button" class="hab f" data-hpust-new-save>Simpan ke pustaka</button></div></div>';
+    }
+    b+=hpSec("Isian aktif",activeItems.length);
+    b+=activeItems.length?activeItems.map(it=>{
+      const meta=[CP?.LABEL_TIPE?.[it.field_type]||it.field_type,it.unit||(it.options?.length?it.options.join(" | "):it.placeholder||""),it.is_private?"Privat":""].filter(Boolean).join(" · ");
+      return '<div class="hpustaka-item" data-hpust-item="'+esc(it.field_id)+'"><div><b>'+esc(it.label)+'</b><small><code>'+esc(it.field_id)+'</code> · '+esc(meta)+'</small></div><button type="button" class="hab" data-hpust-toggle="'+esc(it.field_id)+'">Arsipkan</button></div>';
+    }).join(""):'<p class="hnone">Belum ada isian aktif.</p>';
+    if(archivedItems.length){
+      b+=hpSec("Diarsipkan",archivedItems.length)+archivedItems.map(it=>{
+        const meta=[CP?.LABEL_TIPE?.[it.field_type]||it.field_type,it.unit||(it.options?.length?it.options.join(" | "):it.placeholder||"")].filter(Boolean).join(" · ");
+        return '<div class="hpustaka-item arch" data-hpust-item="'+esc(it.field_id)+'"><div><b>'+esc(it.label)+'</b><small><code>'+esc(it.field_id)+'</code> · '+esc(meta)+'</small></div><button type="button" class="hab f" data-hpust-toggle="'+esc(it.field_id)+'">Aktifkan lagi</button></div>';
+      }).join("");
+    }
+  }
+  return {body:b+'</div>',foot:""};
+}
 
 // ===== hp/06_program.js
 // Versi HP layar 8 "Program baru" / "Ubah program & indikator" (halaman penuh): nama, tujuan, indikator dan cara terisinya.
@@ -1978,7 +2578,7 @@ function hpNewIndId(pid,used){
 }
 function hpProgramStart(from,aid){
   const a=act(aid),name=from==="buat"?hdraft.title:a?.title||"";
-  pdraft={editId:"",name:"",goal:"",activityType:"",inds:[],open:-1,hint:name,jadwal:{mode:"activity",bulan:[]}};
+  pdraft={editId:"",name:"",goal:"",activityType:"",pinnedFields:[],inds:[],open:-1,hint:name,jadwal:{mode:"activity",bulan:[]}};
   hpOpen("program",{from,aid:aid||""});
 }
 function hpProgramEdit(pid){
@@ -1988,6 +2588,7 @@ function hpProgramEdit(pid){
     name:p.name||"",
     goal:p.goal||"",
     activityType:p.activityType||KJ?.dariKatalog?.(p.id)||"",
+    pinnedFields:Array.isArray(p.pinnedFields)?[...p.pinnedFields]:[],
     inds:(p.indicators||[]).map(i=>{
       const std=hpSatMatch(i.measure);
       return {id:i.id,name:i.name||"",measure:i.measure||"",method:i.method||"MANUAL",definition:i.definition||"",customSatuan:!!(String(i.measure||"").trim()&&!std),lastStd:std||""};
@@ -2028,6 +2629,26 @@ function hpIndEditor(x,n){
    hpFl("Arti indikator (1 kalimat sederhana)",'<input data-hf="definition" maxlength="350" value="'+esc(x.definition)+'" placeholder="Misalnya: Berapa mahasiswa yang mengikuti konsultasi karier bulan ini">')+
    '<div class="hrowr"><button type="button" class="hlink m" data-hindrm="'+n+'">Hapus indikator</button><button type="button" class="hab" data-hindopen="-1">Selesai</button></div></div>';
 }
+function hpPinnedFieldsHtml(pinned){
+  const sel=Array.isArray(pinned)?pinned:[];
+  if(isAdmin()){
+    const actP=activePustaka();
+    const archSel=sel.filter(fid=>!actP.some(x=>x.field_id===fid));
+    if(!actP.length&&!archSel.length)return "";
+    return '<div class="hlbl">Isian khusus program <span class="hopt">(opsional)</span></div>'+
+      '<p class="hhint m0">Isian terpilih otomatis muncul saat PIC melapor kegiatan program ini.</p>'+
+      '<div class="hchips wrap hpinned-wrap">'+
+      actP.map(x=>{const on=sel.includes(x.field_id);return '<button type="button" class="hchip'+(on?" on":"")+'" data-hpinned="'+esc(x.field_id)+'" aria-pressed="'+on+'">'+esc(x.label)+'</button>';}).join("")+
+      archSel.map(fid=>{const d=pustakaById(fid);return '<button type="button" class="hchip on" data-hpinned="'+esc(fid)+'" aria-pressed="true">'+esc(d?.label||fid)+' (diarsipkan)</button>';}).join("")+
+      '</div>';
+  }
+  const activeSel=sel.filter(fid=>{const d=pustakaById(fid);return d&&d.status==="active";});
+  if(!activeSel.length)return "";
+  return '<div class="hlbl">Isian khusus program</div>'+
+    '<div class="hchips wrap hpinned-wrap">'+
+    activeSel.map(fid=>{const d=pustakaById(fid);return '<span class="hchip on">'+esc(d?.label||fid)+'</span>';}).join("")+
+    '</div><p class="hhint m0">Diatur oleh Admin CEDC.</p>';
+}
 function hpProgram(top){
   if(!owned()||!pdraft)return null;
   const isEdit=!!pdraft.editId,CI=globalThis.CEDC_INDIKATOR,maksInd=CI?.MAKS_INDIKATOR||3;
@@ -2038,7 +2659,7 @@ function hpProgram(top){
   else if(!isEdit&&top.from==="buat")b+='<p class="hhint m0">Setelah disimpan, Anda kembali ke kegiatan baru dengan program ini terpilih.</p>';
   b+=hpFl("Nama program",'<input name="name" required maxlength="110" value="'+esc(pdraft.name)+'" placeholder="Misalnya Konsultasi Karir Mahasiswa">',"big");
   b+=hpFl("Tujuan atau luaran (opsional)",'<input name="goal" maxlength="500" value="'+esc(pdraft.goal)+'">');
-  b+=(isEdit?"":miripBox(pdraft.name||pdraft.hint))+hpJenisFields(pdraft.activityType)+jadwalFields(pdraft.jadwal);
+  b+=(isEdit?"":miripBox(pdraft.name||pdraft.hint))+hpJenisFields(pdraft.activityType)+jadwalFields(pdraft.jadwal)+hpPinnedFieldsHtml(pdraft.pinnedFields);
   if(!isEdit)b+='<div class="hsug" id="hpPSug">'+(sug?'<b>Contoh unit:</b> '+esc(sug.name)+'. '+esc(sug.example):'Sebutkan luaran agar indikatornya bisa dibedakan.')+(sug&&!pdraft.inds.length?'<br><button type="button" class="hlink m" data-hact="pakai-contoh">Pakai contoh indikator</button>':'')+'</div>';
   if(a)b+='<div class="wcard pdk"><div class="hrl">Dari kegiatan</div><div class="hev" style="--c:'+cv(a.unit)+'"><span class="ln"></span><span class="bd"><b>'+esc(a.title)+'</b><small>'+esc(fShort(a.day))+' · otomatis terhubung</small></span></div></div>';
   b+='</div><div class="pgr">'+hpSec("Indikator",pdraft.inds.length)+'<div id="hpInds">'+pdraft.inds.map((x,n)=>{
@@ -2082,7 +2703,8 @@ async function hpSaveProgram(top){
     });
     if(new Set(indicators.map(i=>hpNormTxt(i.name))).size!==indicators.length)throw new Error("Nama indikator tidak boleh sama.");
     const j=jadwalCek(pdraft.jadwal||existing.jadwal||{mode:"activity"},JD.baca(existing.jadwal));
-    const updated={...existing,id:existing.id,unit:existing.unit,name,goal:String(pdraft.goal||"").trim().slice(0,500),activityType:pdraft.activityType,jadwal:j,indicators};
+    const nextPinned=isAdmin()?(Array.isArray(pdraft.pinnedFields)?[...new Set(pdraft.pinnedFields.filter(Boolean))]:[]):(Array.isArray(existing.pinnedFields)?[...existing.pinnedFields]:[]);
+    const updated={...existing,id:existing.id,unit:existing.unit,name,goal:String(pdraft.goal||"").trim().slice(0,500),activityType:pdraft.activityType,pinnedFields:nextPinned,jadwal:j,indicators};
     if(existing.revision!==undefined)updated.revision=existing.revision;
     const saved=await persist("program",updated);
     const next=saved?.record?{...updated,...saved.record}:updated;
@@ -2094,8 +2716,9 @@ async function hpSaveProgram(top){
     hpBack(1);snack("Perubahan program dan indikator tersimpan.");return;
   }
   const j=jadwalCek(pdraft.jadwal||{mode:"monthly"},{dibuat:today().slice(0,7)});
-  const p=m.addProgram({...db,programs:[...db.programs]},unit,uuid(),pdraft.name,pdraft.goal,pdraft.inds.map(x=>({name:x.name,measure:x.measure,method:x.method,definition:x.definition||""})),pdraft.activityType);
-  p.activityType=pdraft.activityType;p.jadwal=j;await persist("program",p);db.programs.push(p);save();pdraft=null;
+  const nextPinned=isAdmin()&&Array.isArray(pdraft.pinnedFields)?[...new Set(pdraft.pinnedFields.filter(Boolean))]:[];
+  const p=m.addProgram({...db,programs:[...db.programs]},unit,uuid(),pdraft.name,pdraft.goal,pdraft.inds.map(x=>({name:x.name,measure:x.measure,method:x.method,definition:x.definition||""})),pdraft.activityType,nextPinned);
+  p.activityType=pdraft.activityType;p.pinnedFields=nextPinned;p.jadwal=j;await persist("program",p);db.programs.push(p);save();pdraft=null;
   tnyCatat("Tercatat: program "+p.id+" ("+p.name+") disimpan.");
   if(top.from==="buat"){hdraft.program=p.id;hdraft.lapor=true;hpBack(hs.st.length>=2&&hs.st[hs.st.length-2].o==="pilih"?2:1);snack("Program tersimpan dan terpilih.");return;}
   const a=act(top.aid);
@@ -2169,6 +2792,23 @@ function hpDetail(top){
       if(a.kendala)b+='<div class="hbox"><b>Kendala</b><p class="pre mt6">'+esc(a.kendala)+'</p></div>';
       if(a.tindakLanjut)b+='<div class="hbox"><b>Tindak lanjut</b><p class="pre mt6">'+esc(a.tindakLanjut)+'</p></div>';
     }
+    const exObj=a.extras&&typeof a.extras==="object"?a.extras:{};
+    const canPriv=isAdmin()||!!sess?.analyst||unit==="ANALIS"||a.unit===unit;
+    const exEntries=Object.entries(exObj).filter(([fid,val])=>{
+      if(val===null||val===undefined||String(val).trim()==="")return false;
+      const def=pustakaById(fid);
+      if(def?.is_private&&!canPriv)return false;
+      return true;
+    });
+    if(exEntries.length){
+      b+='<div class="hbox" data-hdetail-extras><b>Isian tambahan</b>'+exEntries.map(([fid,val])=>{
+        const def=pustakaById(fid);
+        const lbl=def?def.label:fid;
+        const unitTxt=def?.field_type==="number"&&def.unit?" "+def.unit:"";
+        const shown=typeof val==="number"?fmt(val)+unitTxt:String(val)+unitTxt;
+        return '<div class="hkv"><span>'+esc(lbl)+(def?.is_private?' <em class="hpriv">(privat)</em>':"")+'</span><b>'+esc(shown)+'</b></div>';
+      }).join("")+'</div>';
+    }
   }
   if(a.status==="cancelled")b+='<div class="hbox">Kegiatan ini dibatalkan.'+(a.published&&live&&(a.source!=="calendar"||a.eventId)?" Acaranya di Master Agenda ikut dibatalkan.":"")+'</div>';
   else if(can&&live&&a.published&&a.kind!=="draft"&&a.status==="scheduled")
@@ -2202,18 +2842,76 @@ const HPFAK_FB=[
   {kode:"FPsi",nama:"Fakultas Psikologi"},
   {kode:"FAST",nama:"Fakultas Sains dan Teknologi"}
 ];
+function hpExtraFieldCard(fid,val,isPinned){
+  const def=pustakaById(fid),CP=globalThis.CEDC_PUSTAKA;
+  const label=def?def.label:fid,arch=!def||def.status==="archived";
+  let ctrl="";
+  if(arch){
+    ctrl='<div class="hextra-ro"><span>'+esc(val===0?"0":String(val??""))+(def?.unit?" "+esc(def.unit):"")+'</span><small>Isian diarsipkan (hanya baca)</small></div>';
+  }else if(def.field_type==="number"){
+    ctrl='<div class="hextra-num"><span class="stp"><button type="button" data-hstep="-1" aria-label="Kurangi '+esc(label)+'">−</button><input data-hex-input="'+esc(fid)+'" type="number" min="0" step="any" inputmode="decimal" value="'+esc(val===null||val===undefined?"":String(val))+'" placeholder="-" aria-label="'+esc(label)+'"><button type="button" data-hstep="1" aria-label="Tambah '+esc(label)+'">+</button></span>'+(def.unit?'<span class="hextra-unit">'+esc(def.unit)+'</span>':"")+'</div>';
+  }else if(def.field_type==="select"){
+    const opts=Array.isArray(def.options)&&def.options.length?def.options:(CP?.normalisasiOpsi?CP.normalisasiOpsi(def.unit_or_options):String(def.unit_or_options||"").split(/\s*\|\s*/).filter(Boolean));
+    if(opts.length<=6){
+      ctrl='<div class="hchips wrap hextra-opts">'+opts.map(o=>{const on=String(val??"")===o;return '<button type="button" class="hchip'+(on?" on":"")+'" data-hex-opt="'+esc(fid)+'" data-hex-val="'+esc(o)+'" aria-pressed="'+on+'">'+esc(o)+'</button>';}).join("")+'</div>';
+    }else{
+      ctrl='<label class="fl"><span class="lb">Pilih '+esc(label.toLowerCase())+'</span><select data-hex-input="'+esc(fid)+'" aria-label="'+esc(label)+'"><option value="">Pilih...</option>'+opts.map(o=>'<option value="'+esc(o)+'"'+(String(val??"")===o?" selected":"")+'>'+esc(o)+'</option>').join("")+'</select></label>';
+    }
+  }else{
+    const ph=def.placeholder||def.unit_or_options||("Isi "+label.toLowerCase());
+    ctrl='<label class="fl"><span class="lb">'+esc(def.placeholder||"Isian teks")+'</span><input data-hex-input="'+esc(fid)+'" maxlength="500" value="'+esc(val??"")+'" placeholder="'+esc(ph)+'"></label>';
+  }
+  return '<div class="hextra-card" data-hex-row="'+esc(fid)+'"><div class="hextra-head"><b>'+esc(label)+'</b><div class="hextra-tags">'+(isPinned&&!arch?'<span class="hlab hextra-pin">Khusus program</span>':"")+(def?.is_private?'<span class="hlab hextra-priv">Privat</span>':"")+(arch?'<span class="hlab hextra-arch">(diarsipkan)</span>':"")+'</div>'+(!isPinned||arch?'<button type="button" class="hlink m red hpes-rm" data-hex-rm="'+esc(fid)+'">Hapus</button>':"")+'</div>'+ctrl+'</div>';
+}
+function hpExtraPickListHtml(top,p,actType){
+  const CP=globalThis.CEDC_PUSTAKA,exclude=Array.isArray(top.extraOrder)?top.extraOrder:[];
+  const groups=CP?.kelompokkanSaran?CP.kelompokkanSaran(db.pustaka||[],{programId:p.id,activityType:actType,activities:db.activities||[],programs:db.programs||[],excludeFieldIds:exclude,search:top.extraSearch||""}):[];
+  if(!groups.length)return '<p class="hhint">Tidak ada isian yang cocok di pustaka. Gunakan tombol di bawah untuk mengusulkan isian baru.</p>';
+  return groups.map(g=>'<div class="hextra-tier" data-htier="'+g.tier+'"><div class="hextra-tier-h">'+esc(g.label)+'</div>'+g.items.map(it=>{
+    const meta=[CP?.LABEL_TIPE?.[it.field_type]||it.field_type,it.unit||(it.options?.length?it.options.slice(0,2).join(", ")+(it.options.length>2?"...":""):""),it.is_private?"Privat":""].filter(Boolean).join(" · ");
+    return '<button type="button" class="hextra-opt" data-hex-add="'+esc(it.field_id)+'"><span class="bd"><b>'+esc(it.label)+'</b><small>'+esc(meta)+'</small></span><span class="hextra-add-tag">+ Tambah</span></button>';
+  }).join("")+'</div>').join("");
+}
+function hpUsulanSubformHtml(top){
+  const u=top.usulanDraft||{label:"",field_type:"number",unit_or_options:"",reason:"",is_private:false},t=u.field_type||"number";
+  const detLbl=t==="number"?"Satuan (mis. orang, perusahaan)":t==="select"?"Pilihan (pisahkan dengan tanda | )":"Petunjuk isian (opsional)";
+  const detPh=t==="number"?"Misalnya orang":t==="select"?"Misalnya Luring | Daring | Hibrida":"Misalnya Tulis ringkas";
+  return '<div class="husulan-box" data-husulan-box><div class="hlbl m0">Usulkan isian baru ke Admin CEDC</div><p class="hhint m0">Usulan akan ditinjau Admin sebelum masuk ke pustaka aktif.</p>'+
+    hpFl("Nama isian yang diusulkan",'<input data-husulan-label maxlength="90" value="'+esc(u.label||"")+'" placeholder="Misalnya Jumlah alumni hadir">')+
+    hpFl("Tipe",'<select data-husulan-type aria-label="Tipe isian">'+[["number","Angka"],["select","Pilihan"],["text","Teks"]].map(([k,l])=>'<option value="'+k+'"'+(t===k?" selected":"")+'>'+l+'</option>').join("")+'</select>')+
+    hpFl(detLbl,'<input data-husulan-unit maxlength="200" value="'+esc(u.unit_or_options||"")+'" placeholder="'+esc(detPh)+'">')+
+    hpFl("Alasan singkat",'<textarea data-husulan-reason maxlength="300" rows="2" placeholder="Mengapa isian ini perlu ada di pustaka?">'+esc(u.reason||"")+'</textarea>')+
+    '<label class="hzero"><input type="checkbox" data-husulan-priv'+(u.is_private?" checked":"")+'> Hanya untuk unit pemilik, Admin, dan Analis (privat)</label>'+
+    '<p class="herr-in" id="hpUsulanErr" hidden></p>'+
+    '<div class="hrowr"><button type="button" class="hab" data-hex-usulan-close>Batal</button><button type="button" class="hab f" data-hex-usulan-send>Kirim usulan</button></div></div>';
+}
 function hpLapor(top){
   const a=act(top.id);if(!a||!related(a)||a.kind!=="report"||!a.program)return null;
   const p=prg(a.program);if(!p)return null;
   const KJ=globalThis.CEDC_KEGIATAN_JENIS;
   const actType=(p&&(p.activityType||KJ?.dariKatalog?.(p.id)))||"dokumen";
   const jenisInfo=KJ?.infoJenis?.(actType)||{kode:actType,label:({acara:"Acara dengan peserta",kunjungan:"Kunjungan atau audiensi",rapat:"Rapat atau koordinasi",layanan:"Layanan rutin",dokumen:"Pekerjaan dokumen atau sistem"})[actType]||actType,wajibEksternal:actType==="kunjungan",tampilFakultas:actType==="acara"||actType==="rapat",labelSaklar:actType==="rapat"?"Ada peserta di luar CEDC?":"Ada peserta eksternal?"};
+  const pPinned=Array.isArray(p.pinnedFields)?p.pinnedFields:[];
+  const activePinned=pPinned.filter(fid=>{const d=pustakaById(fid);return d&&d.status==="active";});
+  const curExtras=a.extras&&typeof a.extras==="object"?a.extras:{};
   if(!top.status)top.status=a.status==="scheduled"?"done":a.status;
   if(top.kendala===undefined)top.kendala=a.kendala||"";
   if(top.tindakLanjut===undefined)top.tindakLanjut=a.tindakLanjut||"";
   if(top.fakultas===undefined)top.fakultas=Array.isArray(a.fakultas)?[...a.fakultas]:[];
   if(top.adaEksternal===undefined)top.adaEksternal=!!a.adaEksternal;
   if(top.peserta===undefined)top.peserta=Array.isArray(a.peserta)?a.peserta.map(x=>({id:x.id||"",nama:x.nama||"",instansi:x.instansi||"",jabatan:x.jabatan||""})):[];
+  if(top.extras===undefined){
+    top.extras={...curExtras};
+    top.extraOrder=[];
+    activePinned.forEach(fid=>{if(!top.extraOrder.includes(fid))top.extraOrder.push(fid);if(top.extras[fid]===undefined)top.extras[fid]="";});
+    Object.keys(curExtras).forEach(fid=>{const v=curExtras[fid];if(v===null||v===undefined||String(v).trim()==="")return;if(!top.extraOrder.includes(fid))top.extraOrder.push(fid);});
+  }
+  if(!Array.isArray(top.extraOrder))top.extraOrder=[];
+  if(top.extraOpen===undefined)top.extraOpen=false;
+  if(top.extraSearch===undefined)top.extraSearch="";
+  if(top.usulanOpen===undefined)top.usulanOpen=false;
+  if(top.usulanDraft===undefined)top.usulanDraft={label:"",field_type:"number",unit_or_options:"",reason:"",is_private:false};
+  if(top.usulanMsg===undefined)top.usulanMsg="";
   const wajibEkst=!!jenisInfo.wajibEksternal,eksternalOn=wajibEkst||!!top.adaEksternal;
   if(eksternalOn&&!top.peserta.length)top.peserta.push({id:"",nama:"",instansi:"",jabatan:""});
   const late=a.status==="scheduled"?HPL.dayDiff(a.day,today()):0,done=top.status==="done",sums=p.indicators.filter(i=>i.method==="SUM");
@@ -2246,6 +2944,19 @@ function hpLapor(top){
       b+='<div class="htempel"><div class="hlbl m0">Tempel daftar peserta</div><p class="hhint m0">Satu baris per peserta. Pisahkan nama, instansi, dan jabatan dengan koma, titik koma, tanda hubung, atau tab.</p><textarea class="hta" data-htempel-teks rows="4" placeholder="Contoh:&#10;Budi Santoso; PT Telkom; Manajer HRD&#10;Siti Aminah, Bank Mandiri, Rekruter">'+esc(top.tempelTeks||"")+'</textarea><div class="hrowr"><button type="button" class="hab" data-hpes-tutup>Batal</button><button type="button" class="hab f" data-hpes-masuk>Masukkan ke daftar</button></div></div>';
     }
   }
+  b+='<div class="hlbl">Isian tambahan kegiatan <span class="hopt">(opsional)</span></div>';
+  if(top.extraOrder.length)b+='<div class="hextra-list">'+top.extraOrder.map(fid=>hpExtraFieldCard(fid,top.extras[fid],activePinned.includes(fid))).join("")+'</div>';
+  else b+='<p class="hhint m0">Belum ada isian tambahan. Pilih dari pustaka jika perlu mencatat rincian tambahan.</p>';
+  b+='<div class="hextra-acts"><button type="button" class="hab" data-hex-pick-open>'+(top.extraOpen?"Tutup pustaka isian":"+ Tambah isian")+'</button></div>';
+  if(top.usulanMsg)b+='<div class="hbox hextra-ok" id="hpUsulanDone" role="status">'+esc(top.usulanMsg)+'</div>';
+  if(top.extraOpen){
+    b+='<div class="hextra-pick"><div class="hextra-pick-top"><b>Pilih dari pustaka isian</b><button type="button" class="hib" data-hex-pick-open aria-label="Tutup pemilih isian">'+J.x+'</button></div>'+
+      hpFl("Cari isian",'<input type="search" id="hpExtraSearch" data-hex-search value="'+esc(top.extraSearch||"")+'" placeholder="Cari nama isian, mis. perusahaan, media" autocomplete="off">')+
+      '<div id="hpExtraPickList">'+hpExtraPickListHtml(top,p,actType)+'</div>'+
+      '<div class="hextra-pick-foot"><button type="button" class="hlink" data-hex-usulan-open>'+J.plus+'Usulkan isian baru</button></div>'+
+      (top.usulanOpen?hpUsulanSubformHtml(top):"")+
+      '</div>';
+  }
   b+='<div class="hlbl">Catatan tindak lanjut kegiatan</div>';
   b+=hpFl("Kendala (opsional)",'<textarea name="kendala" maxlength="1000" rows="2" placeholder="Catat kendala pelaksanaan bila ada">'+esc(top.kendala)+'</textarea>');
   b+=hpFl("Tindak lanjut (opsional)",'<textarea name="tindakLanjut" maxlength="1000" rows="2" placeholder="Catat rencana tindak lanjut bila ada">'+esc(top.tindakLanjut)+'</textarea>');
@@ -2272,12 +2983,26 @@ async function hpSaveLapor(form){
     if((wajibEkst||adaEksternal)&&pesertaRaw.length<1){
       throw new Error("Minimal 1 peserta eksternal (nama lengkap dan instansi) wajib diisi sebelum kegiatan ditandai Terlaksana.");
     }
+    const extras={};
+    (top?.extraOrder||[]).forEach(fid=>{
+      const val=top?.extras?.[fid];
+      if(val===null||val===undefined||String(val).trim()==="")return;
+      const def=pustakaById(fid);
+      if(def?.field_type==="number"){
+        const n=Number(val);
+        if(!Number.isFinite(n)||n<0)throw new Error('Isian "'+String(def.label||fid)+'" harus berupa angka nol atau lebih.');
+        extras[fid]=n;
+      }else{
+        extras[fid]=String(val).trim().slice(0,500);
+      }
+    });
     extra={
       kendala:String(d.get("kendala")??top?.kendala??"").trim(),
       tindakLanjut:String(d.get("tindakLanjut")??top?.tindakLanjut??"").trim(),
       fakultas:Array.isArray(top?.fakultas)?[...top.fakultas]:[],
       adaEksternal,
-      peserta:adaEksternal?pesertaRaw:[]
+      peserta:adaEksternal?pesertaRaw:[],
+      extras
     };
   }else{
     extra={
@@ -2285,7 +3010,8 @@ async function hpSaveLapor(form){
       tindakLanjut:original.tindakLanjut||"",
       fakultas:Array.isArray(original.fakultas)?[...original.fakultas]:[],
       adaEksternal:!!original.adaEksternal,
-      peserta:Array.isArray(original.peserta)?original.peserta.map(x=>({...x})):[]
+      peserta:Array.isArray(original.peserta)?original.peserta.map(x=>({...x})):[],
+      extras:original.extras&&typeof original.extras==="object"?{...original.extras}:{}
     };
   }
   const a=m.recordResult(db,unit,{...original},status,d.get("actual"),Object.fromEntries(d),extra);
@@ -2351,6 +3077,7 @@ async function hpAct(x,t,top){
     "program-baru":()=>hpProgramStart(top?.o==="pilih"?"buat":"laporan"),
     "program-dari":()=>hpProgramStart("detail",id),
     "program-ubah":()=>hpProgramEdit(t.dataset.id||id),
+    "pustaka-kelola":()=>{if(isAdmin())hpOpen("pustaka",{tab:"usulan"});},
     "pakai-contoh":()=>{hpProgSync($("#hpProg"));const s=m.suggestions(unit,pdraft.name||pdraft.hint);if(s&&!pdraft.inds.length){pdraft.inds=s.defs.map(([n,me,mt])=>{const std=hpSatMatch(me);return {name:n,measure:me,method:mt,definition:"",customSatuan:!!(me&&!std),lastStd:std||""};});pdraft.open=-1;hpOverlay();}},
     "ind-tambah":()=>{hpProgSync($("#hpProg"));pdraft.inds.push({name:"",measure:"",method:"MANUAL",definition:"",customSatuan:false,lastStd:""});pdraft.open=pdraft.inds.length-1;hpOverlay();$('.hied [data-hf="name"]')?.focus();},
     "d-agenda":async()=>{await classify(id,"agenda");},
@@ -2374,7 +3101,7 @@ function hpLaporSync(top){
   const f=$("#hpLap");if(!f||!top)return;const d=new FormData(f);
   top.status=d.get("status")||top.status;
   top.actual=d.get("actual")||top.actual;
-  top.vals={};$$('.stp input',f).forEach(i=>{top.vals[i.name]=i.value;});
+  top.vals={};$$('.stp input:not([data-hex-input])',f).forEach(i=>{top.vals[i.name]=i.value;});
   const kEl=$('textarea[name="kendala"]',f),tlEl=$('textarea[name="tindakLanjut"]',f);
   if(kEl)top.kendala=kEl.value;
   if(tlEl)top.tindakLanjut=tlEl.value;
@@ -2388,6 +3115,15 @@ function hpLaporSync(top){
   }
   const tmp=$('[data-htempel-teks]',f);
   if(tmp)top.tempelTeks=tmp.value;
+  if(!top.extras||typeof top.extras!=="object")top.extras={};
+  $$('[data-hex-input]',f).forEach(el=>{top.extras[el.dataset.hexInput]=el.value;});
+  const sx=$('[data-hex-search]',f);if(sx)top.extraSearch=sx.value;
+  const ub=$('[data-husulan-box]',f);
+  if(ub){
+    const u=top.usulanDraft||(top.usulanDraft={label:"",field_type:"number",unit_or_options:"",reason:"",is_private:false});
+    const ul=$('[data-husulan-label]',ub),ut=$('[data-husulan-type]',ub),uu=$('[data-husulan-unit]',ub),ur=$('[data-husulan-reason]',ub),up=$('[data-husulan-priv]',ub);
+    if(ul)u.label=ul.value;if(ut)u.field_type=ut.value;if(uu)u.unit_or_options=uu.value;if(ur)u.reason=ur.value;if(up)u.is_private=!!up.checked;
+  }
 }
 function hpPick(t,d,top){
   if(d.hguest!==undefined){hpBuatSync($("#hpForm"));const g=hdraft.guests,t=tamuDari(unit);hdraft.guests=d.hguest==="*"?(t.every(u=>g.includes(u))?[]:t):g.includes(d.hguest)?g.filter(x=>x!==d.hguest):[...g,d.hguest];hpOverlay();return true;}
@@ -2417,6 +3153,17 @@ function hpPick(t,d,top){
     hpOverlay();return true;
   }
   if(d.hstep!==undefined){const i=$("input",t.closest(".stp"));i.value=HPL.step(i.value,+d.hstep);hpLaporSync(top);const s=$("small",t.closest(".hnum"));if(s)s.textContent=s.textContent.replace(/ · belum diketahui$/,"")+(i.value===""?" · belum diketahui":"");return true;}
+  if(d.hpinned!==undefined){if(!isAdmin())return true;hpProgSync($("#hpProg"));if(!Array.isArray(pdraft.pinnedFields))pdraft.pinnedFields=[];const fid=d.hpinned;pdraft.pinnedFields=pdraft.pinnedFields.includes(fid)?pdraft.pinnedFields.filter(x=>x!==fid):[...pdraft.pinnedFields,fid];hpOverlay();return true;}
+  if(d.hexPickOpen!==undefined){hpLaporSync(top);top.extraOpen=!top.extraOpen;if(!top.extraOpen)top.usulanOpen=false;hpOverlay();if(top.extraOpen)$('[data-hex-search]')?.focus();return true;}
+  if(d.hexAdd!==undefined){hpLaporSync(top);const fid=d.hexAdd;if(!Array.isArray(top.extraOrder))top.extraOrder=[];if(!top.extraOrder.includes(fid))top.extraOrder.push(fid);if(!top.extras||typeof top.extras!=="object")top.extras={};if(top.extras[fid]===undefined)top.extras[fid]="";top.extraOpen=false;top.usulanOpen=false;top.extraSearch="";hpOverlay();$('[data-hex-input="'+CSS.escape(fid)+'"]')?.focus();return true;}
+  if(d.hexRm!==undefined){hpLaporSync(top);const fid=d.hexRm;if(Array.isArray(top.extraOrder))top.extraOrder=top.extraOrder.filter(x=>x!==fid);if(top.extras&&typeof top.extras==="object")delete top.extras[fid];hpOverlay();return true;}
+  if(d.hexOpt!==undefined){hpLaporSync(top);const fid=d.hexOpt,val=d.hexVal??"";if(!top.extras||typeof top.extras!=="object")top.extras={};top.extras[fid]=String(top.extras[fid]??"")===val?"":val;hpOverlay();return true;}
+  if(d.hexUsulanOpen!==undefined){hpLaporSync(top);top.usulanOpen=true;top.usulanMsg="";hpOverlay();$('[data-husulan-label]')?.focus();return true;}
+  if(d.hexUsulanClose!==undefined){hpLaporSync(top);top.usulanOpen=false;hpOverlay();return true;}
+  if(d.hpustTab!==undefined){hpPustakaSync(top);top.tab=d.hpustTab;hpOverlay();return true;}
+  if(d.hpustAddOpen!==undefined){hpPustakaSync(top);top.addOpen=!top.addOpen;hpOverlay();if(top.addOpen)$('[data-hpust-new-label]')?.focus();return true;}
+  if(d.husulanEditJenis!==undefined){hpPustakaSync(top);const ed=top.editUsulan?.[d.pid],k=d.husulanEditJenis;if(ed){const arr=Array.isArray(ed.activity_types)?ed.activity_types:[];ed.activity_types=arr.includes(k)?arr.filter(x=>x!==k):[...arr,k];hpOverlay();}return true;}
+  if(d.hpustNewJenis!==undefined){hpPustakaSync(top);const ad=top.addDraft||(top.addDraft={label:"",field_type:"number",unit_or_options:"",activity_types:[],is_private:false}),k=d.hpustNewJenis;const arr=Array.isArray(ad.activity_types)?ad.activity_types:[];ad.activity_types=arr.includes(k)?arr.filter(x=>x!==k):[...arr,k];hpOverlay();return true;}
   if(d.hunitsel!==undefined){unitSel.value=d.hunitsel;unit=d.hunitsel;active="";hdraft={};hpBack(1);return true;}
   return false;
 }
@@ -2443,7 +3190,90 @@ async function hpClick(t,e){
   if(hpPick(t,d,top))return;
   if(d.haud){t.disabled=true;try{await classify(top.id,"report",d.haud,toAgenda());hpBack(1);}finally{t.disabled=false;}return;}
   if(d.hmeet){const a=m.finishMeet(unit,act(top.id),d.hmeet);await persist("activity",a);save();hpRender();if(d.hmeet==="retry")finishLater(a);return;}
+  if(d.hexUsulanSend!==undefined){t.disabled=true;try{await hpUsulanKirim(top);}finally{if(t.isConnected)t.disabled=false;}return;}
+  if(d.husulanApprove!==undefined||d.husulanReject!==undefined){t.disabled=true;try{await hpTinjauUsulan(top,d.husulanApprove!==undefined?d.husulanApprove:d.husulanReject,d.husulanApprove!==undefined?"approved":"rejected");}finally{if(t.isConnected)t.disabled=false;}return;}
+  if(d.hpustNewSave!==undefined){t.disabled=true;try{await hpPustakaTambah(top);}finally{if(t.isConnected)t.disabled=false;}return;}
+  if(d.hpustToggle!==undefined){t.disabled=true;try{await hpPustakaToggle(d.hpustToggle);}finally{if(t.isConnected)t.disabled=false;}return;}
   if(d.hsubmit||d.hact){if((d.hsubmit||d.hact==="d-batal-ya")&&typeof tnyTahanKirim!=="undefined"&&Date.now()<tnyTahanKirim)return;t.disabled=true;try{if(d.hsubmit)await hpSubmit(d.hsubmit,t,top);else await hpAct(d.hact,t,top);}finally{if(t.isConnected)t.disabled=false;}}
+}
+async function hpUsulanKirim(top){
+  hpLaporSync(top);
+  const u=top?.usulanDraft||{},CP=globalThis.CEDC_PUSTAKA,KJ=globalThis.CEDC_KEGIATAN_JENIS;
+  const a=act(top?.id),p=a&&prg(a.program),actType=(p&&(p.activityType||KJ?.dariKatalog?.(p.id)))||"";
+  const payload={unit,unit_id:unit,label:String(u.label||"").trim(),field_type:u.field_type||"number",unit_or_options:String(u.unit_or_options||"").trim(),activity_types:actType?[actType]:[],reason:String(u.reason||"").trim(),is_private:!!u.is_private};
+  try{
+    if(CP?.validasiUsulan)CP.validasiUsulan(payload);
+    else if(payload.label.length<2||payload.reason.length<3)throw new Error("Isi nama isian dan alasan usulan dengan lengkap.");
+  }catch(err){
+    const eBox=$("#hpUsulanErr");if(eBox){eBox.textContent=String(err?.message||err);eBox.hidden=false;}else throw err;
+    return;
+  }
+  if(live){
+    const res=await CEDCPilot.bridge(google,"simpanUsulanIsian",payload);
+    if(Array.isArray(res?.usulan))db.usulan=res.usulan;
+  }else{
+    db.usulan||=[];
+    db.usulan.unshift({proposal_id:"usl-"+uuid().slice(0,8),proposed_by:sess?.email||"lokal@cedc",...payload,status:"pending",admin_note:"",approved_field_id:"",reviewed_by:"",reviewed_at:"",created_at:new Date().toISOString()});
+    save();
+  }
+  top.usulanOpen=false;top.usulanDraft={label:"",field_type:"number",unit_or_options:"",reason:"",is_private:false};
+  top.usulanMsg='Usulan "'+payload.label+'" terkirim dan menunggu persetujuan Admin CEDC.';
+  hpOverlay();snack("Usulan isian terkirim ke Admin CEDC.");
+}
+async function hpTinjauUsulan(top,pid,decision){
+  if(!isAdmin())throw new Error("Hanya Admin CEDC yang dapat meninjau usulan.");
+  hpPustakaSync(top);
+  const ed=top.editUsulan?.[pid]||{},adminNote=String(ed.admin_note||"").trim();
+  if(decision==="rejected"&&!adminNote)throw new Error("Isi catatan Admin sebelum menolak usulan.");
+  const edits=decision==="approved"?{label:String(ed.label||"").trim(),field_type:ed.field_type||"text",unit_or_options:String(ed.unit_or_options||"").trim(),activity_types:Array.isArray(ed.activity_types)?ed.activity_types:[],is_private:!!ed.is_private}:undefined;
+  if(live){
+    const res=await CEDCPilot.bridge(google,"tinjauUsulanIsian",{proposalId:pid,decision,adminNote,edits});
+    if(Array.isArray(res?.pustaka))db.pustaka=res.pustaka;
+    if(Array.isArray(res?.usulan))db.usulan=res.usulan;
+  }else{
+    const CP=globalThis.CEDC_PUSTAKA,u=(db.usulan||[]).find(x=>x.proposal_id===pid);if(!u)throw new Error("Usulan tidak ditemukan.");
+    if(decision==="approved"){
+      const merged={...u,...(edits||{})},v=CP?.validasiItemPustaka?CP.validasiItemPustaka(merged):merged;
+      const used=new Set((db.pustaka||[]).map(x=>x.field_id));
+      const fid=CP?.buatFieldId?CP.buatFieldId(v.label,used):String(v.label||"isian").toLowerCase().replace(/[^a-z0-9]+/g,"_");
+      const item=CP?.normalisasiItem?CP.normalisasiItem({...v,field_id:fid,status:"active",sort_order:(db.pustaka||[]).length+1,created_by:sess?.email||"admin@lokal",updated_at:new Date().toISOString()}):{...v,field_id:fid,status:"active"};
+      db.pustaka.push(item);u.approved_field_id=fid;
+    }
+    u.status=decision;u.admin_note=adminNote;u.reviewed_by=sess?.email||"admin@lokal";u.reviewed_at=new Date().toISOString();save();
+  }
+  delete top.editUsulan[pid];hpRender();snack(decision==="approved"?"Usulan disetujui dan masuk ke pustaka.":"Usulan ditolak.");
+}
+async function hpPustakaTambah(top){
+  if(!isAdmin())throw new Error("Hanya Admin CEDC yang dapat menambah isian pustaka.");
+  hpPustakaSync(top);
+  const ad=top.addDraft||{},CP=globalThis.CEDC_PUSTAKA;
+  const sortOrder=(db.pustaka||[]).reduce((mx,x)=>Math.max(mx,Number(x.sort_order)||0),0)+1;
+  const raw={label:String(ad.label||"").trim(),field_type:ad.field_type||"number",unit_or_options:String(ad.unit_or_options||"").trim(),activity_types:Array.isArray(ad.activity_types)?ad.activity_types:[],is_private:!!ad.is_private,status:"active",sort_order:sortOrder};
+  if(CP?.validasiItemPustaka)CP.validasiItemPustaka(raw);
+  else if(!raw.label)throw new Error("Isi nama isian.");
+  if(live){
+    const res=await CEDCPilot.bridge(google,"simpanPustakaIsian",{item:raw});
+    if(Array.isArray(res?.pustaka))db.pustaka=res.pustaka;
+  }else{
+    const used=new Set((db.pustaka||[]).map(x=>x.field_id));
+    const fid=CP?.buatFieldId?CP.buatFieldId(raw.label,used):String(raw.label).toLowerCase().replace(/[^a-z0-9]+/g,"_");
+    const item=CP?.normalisasiItem?CP.normalisasiItem({...raw,field_id:fid,created_by:sess?.email||"admin@lokal",updated_at:new Date().toISOString()}):{...raw,field_id:fid};
+    db.pustaka.push(item);save();
+  }
+  top.addOpen=false;top.addDraft={label:"",field_type:"number",unit_or_options:"",activity_types:[],is_private:false};
+  hpOverlay();snack("Isian baru ditambahkan ke pustaka aktif.");
+}
+async function hpPustakaToggle(fid){
+  if(!isAdmin())throw new Error("Hanya Admin CEDC yang dapat mengubah pustaka.");
+  const item=pustakaById(fid);if(!item)return;
+  const nextStatus=item.status==="active"?"archived":"active";
+  if(live){
+    const res=await CEDCPilot.bridge(google,"simpanPustakaIsian",{item:{...item,status:nextStatus},expectedUpdatedAt:item.updated_at||""});
+    if(Array.isArray(res?.pustaka))db.pustaka=res.pustaka;
+  }else{
+    item.status=nextStatus;item.updated_at=new Date().toISOString();save();
+  }
+  hpOverlay();snack(nextStatus==="archived"?"Isian diarsipkan.":"Isian diaktifkan kembali.");
 }
 hpRoot.addEventListener("click",async e=>{
   if(Date.now()<hpNoClick){e.preventDefault();e.stopPropagation();return;}
@@ -2459,22 +3289,30 @@ hpRoot.addEventListener("input",e=>{
   if(f?.id==="hpForm")hpBuatSync(f);
   else if(f?.id==="hpRep")hpRepSync(f);
   else if(f?.id==="hpProg"&&e.target.name==="name"){pdraft.name=e.target.value;}
+  else if(e.target.matches("[data-hex-search]")&&top){hpLaporSync(top);top.extraSearch=e.target.value;const box=$("#hpExtraPickList");if(box){const a=act(top.id),p=a&&prg(a.program),KJ=globalThis.CEDC_KEGIATAN_JENIS,actType=(p&&(p.activityType||KJ?.dariKatalog?.(p.id)))||"dokumen";box.innerHTML=p?hpExtraPickListHtml(top,p,actType):"";}}
+  else if(e.target.closest("#hpPustaka")&&top){hpPustakaSync(top);}
   else if(f?.id==="hpLap"){hpLaporSync(top);const s=e.target.parentElement.querySelector('[data-hshow="actual"]');if(s&&e.target.value){const v=e.target.value;s.textContent=HARI[dow(v)]+", "+dnum(v)+" "+BULAN[mnum(v)]+" "+v.slice(0,4);}}
   else if(e.target.id==="hpQ"&&top){top.q=e.target.value;$("#hpQres").innerHTML=hpCariHasil(fold(top.q.trim()));clearTimeout(hpQT);hpQT=setTimeout(hpReplace,400);}
 });
 hpRoot.addEventListener("change",e=>{
-  const f=e.target.form;
+  const f=e.target.form,top=hpTop();
   if(f?.id==="hpProg"&&e.target.matches("[data-hsat-sel]")){
     const el=e.target.closest(".hied"),x=el&&pdraft?.inds[+el.dataset.hidx];if(!x)return;
     hpProgSync(f);
     if(e.target.value){x.measure=e.target.value;x.lastStd=e.target.value;x.customSatuan=false;}
     hpOverlay();
   }else if(f?.id==="hpLap"&&e.target.matches("[data-hekst-tog]")){
-    const top=hpTop();if(!top)return;
+    if(!top)return;
     hpLaporSync(top);
     top.adaEksternal=!!e.target.checked;
     if(top.adaEksternal&&(!Array.isArray(top.peserta)||!top.peserta.length))top.peserta=[{id:"",nama:"",instansi:"",jabatan:""}];
     hpOverlay();
+  }else if(f?.id==="hpLap"&&e.target.matches("[data-husulan-type]")){
+    if(!top)return;
+    hpLaporSync(top);hpOverlay();
+  }else if(e.target.closest("#hpPustaka")&&top){
+    hpPustakaSync(top);
+    if(e.target.matches("[data-husulan-edit-type],[data-hpust-new-type]"))hpOverlay();
   }
 });
 // Kotak tanggal/jam: ketuk di mana saja membuka pemilih bawaan HP.
@@ -2570,8 +3408,9 @@ function hpGridHead(days){
 /* Laporan: tabel program */
 function hpLaporanW(){
   const mo=hs.m,cur=today().slice(0,7),ps=progsDue(mo),all=unit==="ANALIS";
-  const act0=owned()?'<button type="button" class="hfill" data-hact="program-baru">'+J.plus+'Program baru</button>':all?'<button type="button" class="hob" data-hact="export">Unduh tabel BI</button>':"";
-  let h='<section class="hpg wl"><div class="wph"><div><h1 class="h1">Laporan</h1><p class="hsub">Program bulanan '+(all?"CEDC, semua unit":esc(unit))+'</p></div>'+act0+'</div>';
+  const pBtn=hpPustakaBtn();
+  const act0=(pBtn||"")+(owned()?'<button type="button" class="hfill" data-hact="program-baru">'+J.plus+'Program baru</button>':all?'<button type="button" class="hob" data-hact="export">Unduh tabel BI</button>':"");
+  let h='<section class="hpg wl"><div class="wph"><div><h1 class="h1">Laporan</h1><p class="hsub">Program bulanan '+(all?"CEDC, semua unit":esc(unit))+'</p></div>'+(act0?'<div class="wph-acts">'+act0+'</div>':"")+'</div>';
   const months=Array.from({length:7},(_,i)=>addMonth(cur,i-5));if(!months.includes(mo))months.unshift(mo);
   h+='<div class="hmon wmon" id="hpMon">'+months.map(x=>{const px=progsDue(x),ok=px.length&&px.every(p=>reportOf(p,x));return '<button type="button" data-hmonth="'+x+'" aria-pressed="'+(x===mo)+'">'+(ok&&x!==mo?J.ok:"")+(x===mo||x.slice(0,4)!==cur.slice(0,4)?fMonth(x):BULAN[mnum(x+"-01")])+'</button>';}).join("")+'</div>';
   if(!recordsLoaded||(live&&!cloudReady&&cloudMsg.startsWith("Memuat")))return h+skel(5)+'</section>';
@@ -3208,6 +4047,8 @@ const awal=live?readAwal():null;
 // Aplikasi mandiri: tampilkan data terakhir dari HP (bila ada) seketika, lalu ambil yang segar dari server dalam satu panggilan.
 function terapkanAwal(d){
   const u0=unit,sess0=sess,bawaan0=sess&&sess.units[0];startSession(d.session);if(sess0&&u0!==bawaan0&&[...unitSel.options].some(o=>o.value===u0)){unit=u0;unitSel.value=u0;}
+  if(Array.isArray(d.pustaka))db.pustaka=d.pustaka;
+  if(Array.isArray(d.usulan))db.usulan=d.usulan;
   d.reports.forEach(mergeCloud);d.records.forEach(mergeRecord);cloudReady=true;recordsLoaded=true;basi=false;cloudMsg="Tersimpan di Google Sheets";render();
 }
 let segarTs=0,segarJalan=false;
@@ -3219,11 +4060,11 @@ function segarkan(){
   }).finally(()=>{segarJalan=false;});
 }
 if(BOOT){
-  if(awal){startSession(awal.session);awal.reports.forEach(mergeCloud);awal.records.forEach(mergeRecord);cloudReady=true;recordsLoaded=true;basi=true;cloudMsg="Memperbarui dari server…";render();}
+  if(awal){startSession(awal.session);if(Array.isArray(awal.pustaka))db.pustaka=awal.pustaka;if(Array.isArray(awal.usulan))db.usulan=awal.usulan;awal.reports.forEach(mergeCloud);awal.records.forEach(mergeRecord);cloudReady=true;recordsLoaded=true;basi=true;cloudMsg="Memperbarui dari server…";render();}
   segarkan();
   addEventListener("online",()=>{if(!recordsLoaded)segarkan();});
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&Date.now()-segarTs>120000)segarkan();});
-}else if(awal){startSession(awal.session);awal.reports.forEach(mergeCloud);cloudReady=true;cloudMsg="Tersimpan di Google Sheets";awal.records.forEach(mergeRecord);recordsLoaded=true;render();}
+}else if(awal){startSession(awal.session);if(Array.isArray(awal.pustaka))db.pustaka=awal.pustaka;if(Array.isArray(awal.usulan))db.usulan=awal.usulan;awal.reports.forEach(mergeCloud);cloudReady=true;cloudMsg="Tersimpan di Google Sheets";awal.records.forEach(mergeRecord);recordsLoaded=true;render();}
 else if(live)CEDCPilot.bridge(google,"portalSession").then(s=>{
   startSession(s);render();loadCloud();loadRecords();
 }).catch(err=>{denied=String(err?.message||err);unitSel.disabled=true;render();});
