@@ -884,6 +884,50 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
 .hp-bukti-actions{display:flex;flex-wrap:wrap;gap:8px}
 .hp-bukti-actions .hab{background:#fff;color:var(--p);padding:7px 13px;font-size:13px}
 .hp-remind-tag{display:inline-flex;align-items:center;font-size:11.5px;font-weight:600;color:var(--wt);background:var(--wtc);border:1px solid rgba(146,64,14,.22);border-radius:999px;padding:1px 8px;line-height:1.4;white-space:nowrap;vertical-align:middle}
+/* Tahap 5: tombol dan panel Unduh laporan bulanan (PDF & Excel) */
+.heks-btn{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--olv);color:var(--p);white-space:nowrap}
+.heks-btn:hover{background:var(--low);border-color:var(--p)}
+.heks-btn svg.i{width:16px;height:16px;flex:none}
+.heks-wrap{display:grid;gap:0;min-width:0}
+.heks-sub{margin:2px 0 14px;color:var(--onv)}
+.heks-fl{cursor:pointer;margin-bottom:10px}
+.heks-fl select{cursor:pointer;font-size:15px;font-weight:500;padding-right:4px;min-width:0;max-width:100%}
+.heks-unit-ro{background:#fff;border:1px solid var(--olv);border-radius:14px;padding:10px 14px;margin-bottom:10px;display:grid;gap:4px;min-width:0}
+.heks-unit-ro .lb{font-size:12px;color:var(--onv);line-height:1.3}
+.heks-unit-badge{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.heks-unit-badge b{font-size:15px;font-weight:700;color:var(--on)}
+.heks-unit-badge small{font-size:13px;color:var(--onv);overflow-wrap:anywhere}
+.heks-note{margin:0 0 10px}
+.heks-cards{display:grid;gap:12px;margin-top:4px;min-width:0}
+.heks-card{background:#fff;border:1px solid var(--olv);border-radius:18px;padding:14px 16px;display:grid;gap:12px;min-width:0;transition:border-color .15s var(--ease)}
+.heks-card:hover,.heks-card:focus-within{border-color:var(--p)}
+.heks-card.is-dim{background:var(--low);border-color:var(--hi)}
+.heks-card-head{display:flex;align-items:flex-start;gap:12px;min-width:0}
+.heks-ico{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:none}
+.heks-ico svg.i{width:19px;height:19px}
+.heks-ico.pdf{background:var(--pc);color:var(--p)}
+.heks-ico.xlsx{background:var(--okc);color:var(--ok)}
+.heks-card-head .bd{flex:1;min-width:0}
+.heks-card-head .bd b{display:block;font-size:15px;font-weight:600;color:var(--on);line-height:1.3}
+.heks-card-head .bd small{display:block;font-size:13px;line-height:1.4;color:var(--onv);margin-top:4px;overflow-wrap:anywhere}
+.heks-act{width:100%;min-height:44px;padding:10px 14px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:14px;font-weight:600;border-radius:12px;cursor:pointer}
+.heks-act svg.i{width:17px;height:17px;flex:none}
+.heks-act.heks-act-xlsx{background:#fff;color:var(--p);border:1.5px solid var(--p)}
+.heks-act.heks-act-xlsx:hover:not(:disabled){background:var(--pc)}
+.heks-act:disabled{opacity:.55;cursor:not-allowed}
+.heks-guide{margin:-4px 0 0;font-size:12.5px;line-height:1.35;color:var(--wt)}
+.heks-res{background:#fff;border:1.5px solid var(--okc);border-radius:18px;padding:14px 16px;margin-top:14px;display:grid;gap:10px;min-width:0}
+.heks-res-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.heks-res-top .hlab{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;padding:3px 10px}
+.heks-res-top .hlab svg.i{width:14px;height:14px}
+.heks-fmt{font-size:12px;font-weight:600;color:var(--p);background:var(--pc);border-radius:999px;padding:2px 9px}
+.heks-fname{font-size:13.5px;font-weight:600;color:var(--on);overflow-wrap:anywhere;line-height:1.35}
+.heks-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.heks-stat{background:var(--low);border:1px solid var(--hi);border-radius:12px;padding:8px 10px;min-width:0}
+.heks-stat b{display:block;font-size:16px;font-weight:700;color:var(--p);line-height:1.2}
+.heks-stat small{display:block;font-size:12px;color:var(--onv);margin-top:2px}
+.heks-drive{width:100%;min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#fff;border:1px solid var(--olv);color:var(--p);text-decoration:none;font-size:13.5px;font-weight:600;border-radius:12px;padding:8px 12px;box-sizing:border-box}
+.heks-drive:hover{background:var(--low);border-color:var(--p)}
 
 /* Versi web (900 px ke atas) di atas kerangka HP. (c) CEDC UNPRI.
    Rujukan wajib: "Rujukan visual web portal CEDC" revisi 1 dan 2 (7 Des 2026). */
