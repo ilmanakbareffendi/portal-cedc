@@ -2,6 +2,15 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.11.0] - 2026-12-20
+### Added
+- Tahap 5 Ekspor PDF dan Excel dari halaman Laporan (to-do 44, selaras server `24.7.0`):
+  - Tombol **Unduh laporan** pada halaman **Laporan** (HP dan Web) untuk PIC unit, Admin CEDC, dan Analis.
+  - Panel/lembar **Unduh laporan bulanan** menampilkan periode aktif, pilihan 6 unit operasional (ditambah **Semua unit (khusus Excel)** bagi Admin dan Analis; lencana baca-saja untuk PIC satu unit), kartu **Unduh PDF Laporan Bulanan** (per unit agar cepat, berisi capaian indikator beserta artinya, daftar kegiatan, maks 2 foto, tautan Drive, dan lampiran peserta eksternal), serta kartu **Unduh Excel Rekap (.xlsx)** (3 lembar: Ringkasan, Per Kegiatan, dan Per Indikator).
+  - Kartu hasil unduhan menampilkan nama berkas, ringkasan angka (`Program`, `Indikator`, `Kegiatan`, `Peserta eksternal`), dan tautan **Buka salinan PDF di Drive** bila tersedia.
+### Security
+- Rekap Excel `.xlsx` bebas data pribadi (tanpa nama peserta, jabatan, kendala, tindak lanjut, tautan Drive, maupun isian tambahan privat). Ekspor PDF menolak pilihan **Semua unit** dan PIC terkunci pada unit sendiri.
+
 ## [2.10.0] - 2026-12-20
 ### Added
 - Tahap 4 Bukti Google Drive, Aturan Bukti Wajib per 5 Jenis Kegiatan, dan Pengingat 3 Hari (to-do 43, selaras server `24.6.0`):

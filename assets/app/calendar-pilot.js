@@ -35,7 +35,7 @@
     return new Promise((resolve,reject)=>{
       const run=google?.script?.run;
       if(!run)throw new Error("Buka deployment Apps Script pilot untuk agenda sungguhan.");
-      if(!["pilotRun","pilotStatus","pilotRetryMeet","pilotReports","pilotSaveReport","pilotRecords","pilotSaveRecord","portalSession","portalImporSekarang","portalFotoAkun","botTanya","botSuara","simpanUsulanIsian","tinjauUsulanIsian","simpanPustakaIsian","unggahBukti","hapusBukti"].includes(method))throw new Error("Aksi pilot tidak valid.");
+      if(!["pilotRun","pilotStatus","pilotRetryMeet","pilotReports","pilotSaveReport","pilotRecords","pilotSaveRecord","portalSession","portalImporSekarang","portalFotoAkun","botTanya","botSuara","simpanUsulanIsian","tinjauUsulanIsian","simpanPustakaIsian","unggahBukti","hapusBukti","eksporLaporan"].includes(method))throw new Error("Aksi pilot tidak valid.");
       const runner=run.withSuccessHandler(resolve).withFailureHandler(e=>{if(String(e&&e.message||e).indexOf("KUNCI:")===0&&globalThis.portalMintaMasuk)globalThis.portalMintaMasuk();reject(e);}); runner[method](arg===undefined?null:arg,globalThis.PORTAL_KUNCI||"");
     });
   }
