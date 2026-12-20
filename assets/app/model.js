@@ -7,6 +7,7 @@
   const units=["CARU","IRU","IIU","LAU","TEU","QAU","CEDC"];
   const label={CARU:"CARU",IRU:"Relasi Industri (IRU)",IIU:"Industry Immersion (IIU)",LAU:"Linkage and Alignment (LAU)",TEU:"Training and Entrepreneurship (TEU)",QAU:"Quality Assurance (QAU)",CEDC:"Kepala CEDC (CEDC)"};
   const getKJ=()=>typeof module!=="undefined"?require("../../sheets/kegiatan_jenis.js"):globalThis.CEDC_KEGIATAN_JENIS;
+  const getBUK=()=>typeof module!=="undefined"?require("../../sheets/bukti.js"):globalThis.CEDC_BUKTI;
   const methods={COUNT:"Jumlah kegiatan terlaksana",SUM:"Jumlah nilai per kegiatan",MANUAL:"Angka manual bulanan",STAGE:"Tahap / luaran"};
   const catalogs={
     CARU:[{name:"Campus Hiring",hints:/hiring|rekrutmen/i,example:"Apakah perusahaan ini hanya membedakan pelaksanaan, atau kegiatan punya tujuan dan luaran sendiri?",defs:[["Pelaksanaan hiring","kegiatan","COUNT"],["Peserta hadir","kehadiran","SUM"]]},{name:"Konsultasi Karir",hints:/konsultasi|konseling/i,example:"Apakah ini sesi konsultasi karir atau pelatihan dengan luaran tersendiri?",defs:[["Sesi konsultasi","sesi","COUNT"],["Kehadiran dalam sesi","kehadiran","SUM"]]}],
@@ -94,7 +95,9 @@
     if(!["scheduled","done","cancelled"].includes(status)) throw new Error("Status tidak valid.");
     if(status==="done"&&!/^\d{4}-\d{2}-\d{2}$/.test(actual)) throw new Error("Isi tanggal aktual kegiatan.");
     const p=db.programs.find(p=>p.id===a.program);writable(unit,p);
-    const KJ=getKJ(), ex=extra&&typeof extra==="object"?extra:{};
+    const KJ=getKJ(), BUK=getBUK(), ex=extra&&typeof extra==="object"?extra:{};
+    const prevStatus=a.status;
+    const bukti=ex.bukti===undefined?(Array.isArray(a.bukti)?a.bukti.slice():[]):(Array.isArray(ex.bukti)?ex.bukti.slice():[]);
     const kendala=ex.kendala===undefined?(a.kendala||""):text(ex.kendala,1000);
     const tindakLanjut=ex.tindakLanjut===undefined?(a.tindakLanjut||""):text(ex.tindakLanjut,1000);
     const fakultas=ex.fakultas===undefined?(Array.isArray(a.fakultas)?a.fakultas.slice():[]):(KJ?KJ.normalisasiFakultasList(ex.fakultas):(Array.isArray(ex.fakultas)?ex.fakultas:[]));
@@ -120,6 +123,10 @@
     if(status==="done"&&(actType==="kunjungan"||adaEksternal===true)&&peserta.length<1){
       throw new Error("Minimal 1 peserta eksternal (nama lengkap dan instansi) wajib diisi sebelum kegiatan ditandai Terlaksana.");
     }
+    if(status==="done"&&a.kind==="report"&&a.program&&prevStatus!=="done"&&BUK&&BUK.cekBuktiWajib){
+      const cekBukti=BUK.cekBuktiWajib(actType,bukti);
+      if(!cekBukti.ok) throw new Error("Bukti kegiatan wajib belum lengkap: "+cekBukti.pesan);
+    }
     let extras;
     if(ex.extras===undefined){
       extras=a.extras&&typeof a.extras==="object"&&!Array.isArray(a.extras)?{...a.extras}:{};
@@ -139,6 +146,10 @@
     if(status==="done") p.indicators.filter(i=>i.method==="SUM").forEach(i=>{results[i.id]=numeric(values[i.id]);});
     a.status=status;a.actual=status==="done"?actual:"";a.results=results;
     a.kendala=kendala;a.tindakLanjut=tindakLanjut;a.fakultas=fakultas;a.adaEksternal=adaEksternal;a.peserta=peserta;a.extras=extras;
+    a.bukti=bukti;
+    a.driveFolderId=ex.driveFolderId===undefined?(a.driveFolderId||""):String(ex.driveFolderId||"");
+    a.driveFolderUrl=ex.driveFolderUrl===undefined?(a.driveFolderUrl||""):String(ex.driveFolderUrl||"");
+    a.reminderSentAt=ex.reminderSentAt===undefined?(a.reminderSentAt||""):String(ex.reminderSentAt||"");
     return a;
   };
   const saveReport=(db,unit,p,month,raw,notes)=>{

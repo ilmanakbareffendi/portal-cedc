@@ -2,6 +2,15 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.10.0] - 2026-12-20
+### Added
+- Tahap 4 Bukti Google Drive, Aturan Bukti Wajib per 5 Jenis Kegiatan, dan Pengingat 3 Hari (to-do 43, selaras server `24.6.0`):
+  - **Lapor kegiatan**: kartu **Bukti kegiatan** menampilkan daftar syarat bukti wajib sesuai jenis program (`acara`: min. 1 foto, `rapat`: min. 1 notulen, `kunjungan`: min. 1 foto dan 1 notulen, `layanan`: opsional, `dokumen`: min. 1 dokumen), tombol **+ Unggah foto** (diperkecil otomatis di peramban hingga 1600 px JPEG beserta thumbnail 240 px), **+ Unggah notulen**, dan **+ Unggah dokumen** (maksimal 10 MB), pratinjau/tautan berkas dengan tombol **Hapus**, serta penahan ramah bila mencoba menyimpan **Terlaksana** sebelum bukti wajib lengkap.
+  - **Detail kegiatan**: galeri foto, daftar bukti, tombol **Buka folder Drive**, dan unggah/hapus langsung untuk PIC unit pemilik atau Admin CEDC.
+  - **Perlu tindakan**: penanda **Pengingat 3 hari** untuk kegiatan program terbit yang melewati tanggal jadwal minimal 3 hari WIB dan belum dilaporkan.
+### Security
+- Bukti kegiatan dan tautan folder Google Drive hanya terlihat oleh PIC unit pemilik, Admin, dan Analis (Analis hanya baca tanpa tombol unggah atau hapus); unit lain tidak melihat bagian bukti maupun tautan Drive.
+
 ## [2.9.0] - 2026-12-20
 ### Added
 - Tahap 3 Pustaka Isian Siap Pilih, Rekomendasi Bertingkat, Usulan Isian Baru, dan Isian Khusus per Program (to-do 42, selaras server `24.5.0`):
