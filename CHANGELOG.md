@@ -2,6 +2,17 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.12.1] - 2026-12-21
+### Added
+- **Mode suara melayang (Ambient Voice Orb) & rekomendasi langsung di formulir** (selaras server `24.8.1`):
+  - Tombol berlabel jelas tepat di formulir: **Isi cepat dengan AI** (+ **Ketik**) di **Lapor kegiatan**, **Bantu isi AI** (+ **Ketik**) di **Lengkapi laporan**, dan **Tanya AI** di **Detail kegiatan**.
+  - Saat dipicu dari **Lapor kegiatan** atau **Lengkapi laporan**, muncul pop-up orb suara melayang bergaya asisten di bagian bawah layar tanpa membuka jendela chat dan tanpa transkrip teks; rekomendasi AI dari Gemini 4 Live (`Sulafat`) langsung terisi ke kolom formulir yang sedang terbuka dengan sorotan ungu tipis dan lencana **Rekomendasi AI** (tetap tanpa simpan otomatis).
+  - Pita konteks **Sedang membantu** + tombol **Obrolan baru** serta bar chip pertanyaan cepat persisten di panel **Tanya CEDC** mode ketik.
+### Fixed
+- Layout layar tanggung (900 sampai 1179 px): panel kanan kini tampil melayang (overlay) sehingga tabel dan kartu **Laporan** di sisi kiri tidak lagi terjepit.
+- Halaman penuh **Lengkapi laporan** di latar belakang tidak lagi kosong putih atau transparan saat panel **Tanya CEDC** dibuka di atasnya.
+- Penulisan inline kode pada balasan chat **Tanya CEDC** tampil rapi tanpa tanda backtick mentah.
+
 ## [2.12.0] - 2026-12-21
 ### Added
 - Tahap 6 AI dalam laporan (to-do 45, selaras server `24.8.0`):
