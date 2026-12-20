@@ -2415,13 +2415,16 @@
     description:"Membuka konfirmasi pembatalan kegiatan yang sudah terbit. Tidak membatalkan; PIC menekan Ya, batalkan sendiri.",
     parameters:{type:"OBJECT",properties:{ref:REF},required:["ref"]}};
   const ALAT_LAPOR={name:"lapor_kegiatan",
-    description:"Membuka formulir Lapor kegiatan (status pelaksanaan, tanggal pelaksanaan, angka hasil indikator SUM, fakultas sasaran, isian tambahan resmi non-privat, serta penanda ada peserta eksternal) dalam keadaan terisi. Hanya untuk kegiatan yang Dilaporkan ke program. Jangan pernah kirim nama atau jabatan peserta eksternal. Tidak menyimpan; PIC menekan Simpan hasil sendiri.",
+    description:"Mengisi formulir Lapor kegiatan secara lengkap (status pelaksanaan, tanggal pelaksanaan, angka hasil indikator SUM, fakultas sasaran, daftar peserta eksternal bila didikte/disetujui PIC, isian tambahan resmi dari pustaka, kendala, serta tindak lanjut). Hanya untuk kegiatan yang Dilaporkan ke program. Jangan sertakan nomor HP atau email. Tidak menyimpan; PIC menekan Simpan hasil sendiri.",
     parameters:{type:"OBJECT",properties:{ref:REF,status:S("done = terlaksana, cancelled = batal, scheduled = belum",{enum:["done","cancelled","scheduled"]}),
       actual:S("Tanggal pelaksanaan YYYY-MM-DD (bila terlaksana)"),
       hasil:{type:"ARRAY",description:"Angka hasil per indikator SUM program",items:{type:"OBJECT",properties:{indikator:S("ID atau nama indikator"),nilai:{type:"NUMBER",description:"Angka hasil"}},required:["indikator","nilai"]}},
       fakultas:{type:"ARRAY",items:S("Kode fakultas resmi UNPRI",{enum:FAKULTAS_KODE}),description:"Kode fakultas sasaran resmi UNPRI (hanya dari 9 kode: "+FAKULTAS_KODE.join(", ")+")"},
-      extras:{type:"ARRAY",description:"Isian tambahan resmi dari PUSTAKA ISIAN AKTIF (hanya field_id non-privat)",items:{type:"OBJECT",properties:{field_id:S("ID isian resmi dari PUSTAKA ISIAN AKTIF"),nilai:S("Nilai isian (angka atau teks sesuai tipe)")},required:["field_id","nilai"]}},
-      adaEksternal:{type:"BOOLEAN",description:"Tandai true bila pengguna menyebut ada peserta eksternal agar formulir mengingatkan isi manual. Jangan pernah kirim nama atau jabatan peserta eksternal."}},required:["ref"]}};
+      extras:{type:"ARRAY",description:"Isian tambahan resmi dari PUSTAKA ISIAN AKTIF",items:{type:"OBJECT",properties:{field_id:S("ID isian resmi dari PUSTAKA ISIAN AKTIF"),nilai:S("Nilai isian (angka atau teks sesuai tipe)")},required:["field_id","nilai"]}},
+      adaEksternal:{type:"BOOLEAN",description:"Tandai true bila kegiatan melibatkan peserta eksternal"},
+      peserta:{type:"ARRAY",description:"Daftar peserta eksternal yang disebutkan PIC (nama lengkap, instansi/perusahaan, dan jabatan opsional; tanpa nomor HP atau email)",items:{type:"OBJECT",properties:{nama:S("Nama lengkap peserta"),instansi:S("Instansi atau perusahaan peserta"),jabatan:S("Jabatan atau peran peserta (opsional)")},required:["nama"]}},
+      kendala:S("Catatan kendala pelaksanaan kegiatan (opsional, maksimal 1000 huruf)"),
+      tindakLanjut:S("Catatan rencana tindak lanjut kegiatan (opsional, maksimal 1000 huruf)")},required:["ref"]}};
   const ALAT_LAPORAN={name:"isi_laporan_program",
     description:"Membuka formulir laporan program bulanan dalam keadaan terisi (target, realisasi untuk indikator yang diisi sendiri tiap bulan, tahap untuk tahapan pekerjaan, catatan). Indikator yang dihitung otomatis dari jumlah kegiatan atau dijumlah dari laporan kegiatan terisi otomatis, jangan diisi. Tidak menyimpan; PIC menekan Simpan laporan sendiri.",
     parameters:{type:"OBJECT",properties:{program:S("Kode program"),bulan:S("Bulan laporan YYYY-MM"),
@@ -2506,7 +2509,17 @@
     const status=["done","cancelled","scheduled"].includes(a.status)?a.status:"done";
     const hasil=(Array.isArray(a.hasil)?a.hasil:[]).map(x=>x&&typeof x==="object"?{indikator:saring(x.indikator).slice(0,90),nilai:angka(x.nilai)}:null).filter(x=>x&&x.indikator&&x.nilai!==null).slice(0,12);
     const fakultas=normFakultas(a.fakultas);
-    const adaEksternal=a.adaEksternal===true;
+    const peserta=(Array.isArray(a.peserta)?a.peserta:[]).slice(0,30).map(x=>{
+      if(!x||typeof x!=="object")return null;
+      const nama=saring(x.nama||x.name||"").replace(/[\u2013\u2014]/g,"-").slice(0,120);
+      const instansi=saring(x.instansi||x.org||x.perusahaan||"").replace(/[\u2013\u2014]/g,"-").slice(0,150);
+      const jabatan=saring(x.jabatan||x.role||"").replace(/[\u2013\u2014]/g,"-").slice(0,100);
+      if(!nama&&!instansi)return null;
+      return {nama,instansi,jabatan};
+    }).filter(Boolean);
+    const adaEksternal=a.adaEksternal===true||peserta.length>0;
+    const kendala=a.kendala!=null?saring(a.kendala).replace(/[\u2013\u2014]/g,"-").slice(0,1000):"";
+    const tindakLanjut=a.tindakLanjut!=null?saring(a.tindakLanjut).replace(/[\u2013\u2014]/g,"-").slice(0,1000):"";
     const hasPustaka=Boolean(opts&&opts.pustaka!=null);
     const pMap=hasPustaka?petaPustaka(opts.pustaka):null;
     const extrasById=new Map();
@@ -2545,7 +2558,11 @@
         if(t)extrasById.set(fid,{field_id:fid,nilai:t});
       }
     });
-    return {ref:ref(a.ref),status,actual:status==="done"?tanggal(a.actual):"",hasil,fakultas,extras:[...extrasById.values()],extrasDitolak,adaEksternal};
+    const out={ref:ref(a.ref),status,actual:status==="done"?tanggal(a.actual):"",hasil,fakultas,extras:[...extrasById.values()],extrasDitolak,adaEksternal};
+    if(peserta.length)out.peserta=peserta;
+    if(kendala)out.kendala=kendala;
+    if(tindakLanjut)out.tindakLanjut=tindakLanjut;
+    return out;
   };
   const drafLaporan=a=>{
     if(!a||typeof a!=="object")return null;
@@ -2613,15 +2630,19 @@
     if(r.jenis==="lapor"){
       const fakList=Array.isArray(d.fakultas)?d.fakultas:[];
       const extList=Array.isArray(d.extras)?d.extras:[];
+      const pesList=Array.isArray(d.peserta)?d.peserta:[];
       const ditolak=Array.isArray(d.extrasDitolak)?d.extrasDitolak:[];
       const bagian=[];
       bagian.push("status "+({done:"terlaksana",cancelled:"batal",scheduled:"belum terlaksana"})[d.status]+(d.actual?" pada "+d.actual:""));
       if(Array.isArray(d.hasil)&&d.hasil.length)bagian.push("hasil "+d.hasil.map(x=>labelIndikator(x.indikator,indMap)+" "+x.nilai).join("; "));
       if(fakList.length)bagian.push("fakultas "+fakList.join(", "));
+      if(pesList.length)bagian.push(pesList.length+" peserta eksternal");
       if(extList.length)bagian.push(extList.length+" isian tambahan");
+      if(d.kendala)bagian.push("kendala");
+      if(d.tindakLanjut)bagian.push("tindak lanjut");
       let pesan="Formulir **Lapor kegiatan** sudah saya isi: "+bagian.join(", ")+".";
       if(ditolak.length)pesan+=" Catatan: isian "+ditolak.join(", ")+" dilewati karena tidak terdaftar aktif atau bersifat privat.";
-      if(d.adaEksternal)pesan+=" Daftar peserta eksternal perlu diisi manual langsung di formulir.";
+      if(d.adaEksternal&&!pesList.length)pesan+=" Daftar peserta eksternal perlu diisi manual langsung di formulir.";
       return pesan+" Periksa dulu, lalu tekan **Simpan hasil**.";
     }
     if(r.jenis==="laporan")return "Formulir **laporan program** "+labelProgram(d.program,progMap)+(d.bulan?" bulan "+d.bulan:"")+" sudah saya buka"+(d.nilai.length?" dan isi "+d.nilai.length+" indikator":"")+". Periksa dulu, lalu tekan **Simpan laporan**.";
@@ -4834,14 +4855,15 @@ function hpLapor(top){
       faks.map(f=>{const on=selFaks.includes(f.kode);return '<button type="button" class="hchip'+(on?" on":"")+'" data-hfak="'+esc(f.kode)+'" aria-pressed="'+on+'" title="'+esc(f.nama)+'">'+esc(f.kode)+'</button>';}).join("")+
       '</div><p class="hhint" id="hpFakHint">'+(fakNames.length?esc(fakNames.join(", ")):"Belum ada fakultas dipilih.")+'</p>';
   }
+  const pesRec=!!(aiRec?.peserta);
   if(wajibEkst){
-    b+='<div class="hlbl hpes-h"><span>Peserta eksternal</span><span class="hwajib">Wajib min. 1</span></div><p class="hhint m0">Minimal 1 peserta eksternal (nama lengkap dan instansi) wajib diisi sebelum ditandai Terlaksana.</p>';
+    b+='<div class="hlbl hpes-h"><span>Peserta eksternal'+aiTag(pesRec)+'</span><span class="hwajib">Wajib min. 1</span></div><p class="hhint m0">Minimal 1 peserta eksternal (nama lengkap dan instansi) wajib diisi sebelum ditandai Terlaksana.</p>';
   }else{
-    b+='<label class="htog"><span>'+esc(jenisInfo.labelSaklar||"Ada peserta eksternal?")+'</span><input type="checkbox" data-hekst-tog'+(top.adaEksternal?" checked":"")+'><i aria-hidden="true"></i></label>';
+    b+='<label class="htog"><span>'+esc(jenisInfo.labelSaklar||"Ada peserta eksternal?")+aiTag(pesRec)+'</span><input type="checkbox" data-hekst-tog'+(top.adaEksternal?" checked":"")+'><i aria-hidden="true"></i></label>';
   }
   if(eksternalOn){
-    if(showEkstIngat)b+='<div class="hbox hp-ai-remind" data-hbot-eksternal-ingat role="status">'+J.info+'<span><b>Pengingat peserta eksternal:</b> Tanya CEDC tidak menyimpan nama peserta eksternal demi privasi. Isi atau tempel daftar peserta eksternal secara manual sebelum menekan Simpan hasil.</span></div>';
-    b+='<div class="hpes-list">'+top.peserta.map((r,idx)=>'<div class="hpes-card" data-hpes-idx="'+idx+'"><div class="hpes-top"><b>Peserta '+(idx+1)+'</b><button type="button" class="hlink m red hpes-rm" data-hpes-rm="'+idx+'">Hapus</button></div><div class="hpes-grid">'+
+    if(showEkstIngat)b+='<div class="hbox hp-ai-remind" data-hbot-eksternal-ingat role="status">'+J.info+'<span><b>Pengingat peserta eksternal:</b> Sebutkan nama dan instansi peserta eksternal ke AI atau isi/tempel langsung sebelum menekan Simpan hasil.</span></div>';
+    b+='<div class="hpes-list'+(pesRec?" hp-ai-rec-wrap":"")+'">'+top.peserta.map((r,idx)=>'<div class="hpes-card'+(pesRec?" hp-ai-rec":"")+'" data-hpes-idx="'+idx+'"><div class="hpes-top"><b>Peserta '+(idx+1)+'</b><button type="button" class="hlink m red hpes-rm" data-hpes-rm="'+idx+'">Hapus</button></div><div class="hpes-grid">'+
       hpFl("Nama lengkap (wajib)",'<input data-hpes-f="nama" data-hpes-idx="'+idx+'" maxlength="120" value="'+esc(r.nama)+'" placeholder="Misalnya Budi Santoso">')+
       hpFl("Instansi / Perusahaan (wajib)",'<input data-hpes-f="instansi" data-hpes-idx="'+idx+'" maxlength="150" value="'+esc(r.instansi)+'" placeholder="Misalnya PT Telkom Indonesia">')+
       hpFl("Jabatan (opsional)",'<input data-hpes-f="jabatan" data-hpes-idx="'+idx+'" maxlength="100" value="'+esc(r.jabatan)+'" placeholder="Misalnya Manajer HRD">')+
@@ -4865,9 +4887,10 @@ function hpLapor(top){
       (top.usulanOpen?hpUsulanSubformHtml(top):"")+
       '</div>';
   }
-  b+='<div class="hlbl">Catatan tindak lanjut kegiatan</div>';
-  b+=hpFl("Kendala (opsional)",'<textarea name="kendala" maxlength="1000" rows="2" placeholder="Catat kendala pelaksanaan bila ada">'+esc(top.kendala)+'</textarea>');
-  b+=hpFl("Tindak lanjut (opsional)",'<textarea name="tindakLanjut" maxlength="1000" rows="2" placeholder="Catat rencana tindak lanjut bila ada">'+esc(top.tindakLanjut)+'</textarea>');
+  const kenRec=!!(aiRec?.kendala),tlRec=!!(aiRec?.tindakLanjut);
+  b+='<div class="hlbl">Catatan tindak lanjut kegiatan'+aiTag(kenRec||tlRec)+'</div>';
+  b+=hpFl("Kendala (opsional)",'<textarea name="kendala" maxlength="1000" rows="2" placeholder="Catat kendala pelaksanaan bila ada">'+esc(top.kendala)+'</textarea>',kenRec?"hp-ai-rec":"");
+  b+=hpFl("Tindak lanjut (opsional)",'<textarea name="tindakLanjut" maxlength="1000" rows="2" placeholder="Catat rencana tindak lanjut bila ada">'+esc(top.tindakLanjut)+'</textarea>',tlRec?"hp-ai-rec":"");
   b+='</div></form>';
   return {body:b,foot:hpBig("Simpan hasil",'data-hsubmit="lapor"')};
 }
@@ -5584,21 +5607,21 @@ function hpTindAuto(){
 // 2. Pita minggu, kolom jam, dan kisi bulan bergeser mengikuti jari lalu meluncur ke tanggal berikutnya.
 // 3. Lembar dan halaman penuh keluar dengan animasi (bayangan yang meluncur turun), bukan hilang mendadak.
 const hpRM=matchMedia("(prefers-reduced-motion: reduce)");
-const HPEASE="cubic-bezier(.2,.8,.2,1)";
-function hpAnim(el,frames,ms=220,ease=HPEASE){
+const HPEASE="cubic-bezier(.32,.72,0,1)";
+function hpAnim(el,frames,ms=280,ease=HPEASE){
   if(!el?.animate||hpRM.matches)return Promise.resolve();
   return el.animate(frames,{duration:ms,easing:ease,fill:"forwards"}).finished.catch(()=>{});
 }
-/* bayangan keluar: salinan lembar meluncur turun, sementara lembar asli langsung siap dipakai lagi */
+/* bayangan keluar: salinan lembar meluncur turun halus (GPU translate3d), sementara lembar asli langsung siap dipakai lagi */
 let hpNoGhost=false;
 function hpGhost(box,how){
   if(hpNoGhost||hpRM.matches||!box.innerHTML)return;
   const g=box.cloneNode(true);g.removeAttribute("id");g.hidden=false;g.setAttribute("aria-hidden","true");g.inert=true;
-  g.classList.add("hghost");g.style.transform=box.style.transform||"";hpRoot.appendChild(g);
+  g.classList.add("hghost");g.style.transform=box.style.transform||"translate3d(0,0,0)";hpRoot.appendChild(g);
   const sc=how==="sheet"?hpScrim.cloneNode(false):null;
-  if(sc){sc.removeAttribute("id");sc.hidden=false;sc.classList.add("hghost");hpRoot.insertBefore(sc,g);hpAnim(sc,[{opacity:1},{opacity:0}],200).then(()=>sc.remove());}
-  const from=g.style.transform||"translateY(0)";
-  hpAnim(g,how==="sheet"?[{transform:from},{transform:"translateY(100%)"}]:[{opacity:1,transform:"none"},{opacity:0,transform:"translateX(24px)"}],how==="sheet"?220:180).then(()=>g.remove());
+  if(sc){sc.removeAttribute("id");sc.hidden=false;sc.classList.add("hghost");hpRoot.insertBefore(sc,g);hpAnim(sc,[{opacity:hpScrim.style.opacity||1},{opacity:0}],260,HPEASE).then(()=>sc.remove());}
+  const from=g.style.transform||"translate3d(0,0,0)";
+  hpAnim(g,how==="sheet"?[{transform:from},{transform:"translate3d(0,100%,0)"}]:[{opacity:1,transform:"translate3d(0,0,0)"},{opacity:0,transform:"translate3d(24px,0,0)"}],how==="sheet"?290:220,HPEASE).then(()=>g.remove());
 }
 
 /* 1. lembar bawah ditarik (revisi 8 Des, aturan UI 9 sampai 11)
@@ -5625,32 +5648,43 @@ function hpDrPutus(dy){
 }
 function hpDrGerak(y,t){
   const d=hpDr;if(!d)return false;const dy=y-d.y;
-  if(!d.lock){if(Math.abs(dy)<7)return false;d.lock=hpDrPutus(dy)?"y":"no";if(d.lock==="y"){d.y=y;hpSheet.classList.add("drag");}}
+  if(!d.lock){if(Math.abs(dy)<6)return false;d.lock=hpDrPutus(dy)?"y":"no";if(d.lock==="y"){d.y=y;hpSheet.classList.add("drag");hpScrim.classList.add("drag");}}
   if(d.lock!=="y")return false;
   d.pts.push([t,y]);if(d.pts.length>6)d.pts.shift();
   const r=HPL.tarik(d.h0-(y-d.y),d.ts);d.h=r.h;d.turun=r.turun;
-  hpSheet.style.height=r.h+"px";hpSheet.style.transform=r.turun?"translateY("+r.turun+"px)":"";
-  hpScrim.style.opacity=String(Math.max(.15,1-r.turun/Math.max(200,d.ts[0])));
+  if(r.turun>0){
+    // Saat menarik turun di bawah tahap terendah, gerakkan seluruh kartu lewat GPU translate3d (tanpa layout thrash).
+    if(hpSheet.style.height!==r.h+"px")hpSheet.style.height=r.h+"px";
+    hpSheet.style.transform="translate3d(0,"+r.turun+"px,0)";
+    hpScrim.style.opacity=String(Math.max(.08,1-r.turun/Math.max(220,d.h)));
+  }else{
+    hpSheet.style.height=r.h+"px";
+    hpSheet.style.transform="translate3d(0,0,0)";
+    hpScrim.style.opacity="1";
+  }
   return true;
 }
 function hpDrSelesai(t){
   const d=hpDr;hpDr=null;if(!d||d.lock!=="y")return;
-  hpSheet.classList.remove("drag");hpNoClick=Date.now()+350;
+  hpSheet.classList.remove("drag");hpScrim.classList.remove("drag");hpNoClick=Date.now()+350;
   const [t0,y0]=d.pts[0],[t1,y1]=d.pts[d.pts.length-1],v=(y0-y1)/Math.max(1,t1-t0);// px/md, positif = naik
   const hasil=HPL.lepas(d.h-d.turun,v,d.ts);
-  if(hasil==="tutup"){hpTutupGeser();return;}
-  hpSheet.style.transform="";hpScrim.style.opacity="";
+  if(hasil==="tutup"){hpTutupGeser(d.h,d.turun,v);return;}
+  // Biarkan CSS transition cubic-bezier(.32,.72,0,1) meluncurkan transform & height kembali dengan mulus (tanpa patah).
+  hpSheet.style.transform="translate3d(0,0,0)";hpScrim.style.opacity="";
   hpSheet.style.height=hasil+"px";
 }
-function hpTutupGeser(){// luncurkan sampai bawah, lalu kembali satu langkah riwayat
-  const cur=hpSheet.style.transform||"translateY(0)";
-  hpAnim(hpScrim,[{opacity:hpScrim.style.opacity||1},{opacity:0}],200);
-  hpAnim(hpSheet,[{transform:cur},{transform:"translateY(100%)"}],200).then(()=>{
+function hpTutupGeser(hNow,turunNow,v=0){// luncurkan halus sampai bawah mengikuti kecepatan jari, lalu kembali satu langkah riwayat
+  const cur=hpSheet.style.transform||"translate3d(0,0,0)";
+  const sisa=Math.max(80,(hNow||hpSheet.offsetHeight||360)-(turunNow||0));
+  const dur=Math.round(Math.max(190,Math.min(320,sisa/Math.max(.75,Math.abs(v)))));
+  hpAnim(hpScrim,[{opacity:hpScrim.style.opacity||1},{opacity:0}],dur,HPEASE);
+  hpAnim(hpSheet,[{transform:cur},{transform:"translate3d(0,100%,0)"}],dur,HPEASE).then(()=>{
     hpNoGhost=true;if(hs.s==="tindakan"&&hs.st.length===1)hpTindOff=true;
-    hpBack(1,()=>{hpNoGhost=false;hpSheetReset();if(!hpSheet.hidden)hpAnim(hpSheet,[{transform:"translateY(100%)"},{transform:"none"}],240).then(hpSheetReset);});
+    hpBack(1,()=>{hpNoGhost=false;hpSheetReset();if(!hpSheet.hidden)hpAnim(hpSheet,[{transform:"translate3d(0,100%,0)"},{transform:"translate3d(0,0,0)"}],300,HPEASE).then(hpSheetReset);});
   });
 }
-function hpSheetReset(){hpSheet.getAnimations?.().forEach(a=>a.cancel());hpSheet.style.transform="";hpScrim.getAnimations?.().forEach(a=>a.cancel());hpScrim.style.opacity="";}
+function hpSheetReset(){hpSheet.getAnimations?.().forEach(a=>a.cancel());hpSheet.classList.remove("drag");hpSheet.style.transform="";hpScrim.getAnimations?.().forEach(a=>a.cancel());hpScrim.classList.remove("drag");hpScrim.style.opacity="";}
 // Lembar baru selalu mulai dari tinggi isinya (tidak mewarisi tinggi lembar sebelumnya).
 function hpSheetBaru(){hpSheet.style.height="";hpSheetReset();}
 const hpDrBoleh=el=>!el.closest("textarea,select,input[type=range],.hseg,.hchips");
@@ -5710,18 +5744,16 @@ function hpAiFormBar(mode,opts={}){
     if(!can)return "";
     return '<div class="hp-ai-bar" data-hai-bar="lapor">'+
       '<button type="button" class="hp-ai-pill" data-hact="'+(suara?"ai-suara":"tanya")+'">'+(suara?J.mic:J.tanya)+'<span>Isi cepat dengan AI</span></button>'+
-      (suara?'<button type="button" class="hp-ai-ketik" data-hact="tanya">Ketik</button>':"")+
       '</div>';
   }
   if(mode==="lengkapi"){
     if(!can)return '<button type="button" class="hp-ai-pill sm" data-hact="tanya">'+J.tanya+'<span>Tanya AI</span></button>';
     return '<div class="hp-ai-inline" data-hai-bar="lengkapi">'+
       '<button type="button" class="hp-ai-pill sm" data-hact="'+(suara?"ai-suara":"tanya")+'">'+(suara?J.mic:J.tanya)+'<span>Bantu isi AI</span></button>'+
-      (suara?'<button type="button" class="hp-ai-ketik sm" data-hact="tanya">Ketik</button>':"")+
       '</div>';
   }
   if(mode==="detail"){
-    return '<button type="button" class="hp-ai-pill xs" data-hact="tanya">'+J.tanya+'<span>Tanya AI</span></button>';
+    return '<button type="button" class="hp-ai-pill xs" data-hai-bar="detail" data-hact="'+(suara?"ai-suara":"tanya")+'">'+(suara?J.mic:J.tanya)+'<span>Tanya AI</span></button>';
   }
   return "";
 }
@@ -5888,7 +5920,7 @@ function tnyBukaDraf(jenis,d,dariSuara){
 }
 // Web: tombol "Tanya CEDC" di bilah atas menggantikan ikon Bantuan (Bantuan singkat tetap ada di laci dan lembar akun).
 function hpTanyaBar(){if(typeof sua!=="undefined"&&sua&&!sua.ambient&&hpTop()?.o!=="tanya")hpSuaraStop("");const a=hpTanyaAda(),t=$("#tanyaBtn"),h=$("#helpBtn");if(t)t.hidden=!a;if(h)h.hidden=a;}
-$("#tanyaBtn")?.addEventListener("click",()=>{if(!hpMode)return;hpNest=false;hpOpen("tanya");});
+$("#tanyaBtn")?.addEventListener("click",()=>{if(!hpMode)return;const keep=hpTop()?.o==="lengkapi";hpNest=keep;hpOpen("tanya",null,keep);});
 
 // 18 Des: kegiatan yang sudah ada (ubah, batal, lapor) dan laporan program bulanan. Bot merujuk kegiatan dengan ref (8 karakter
 // awal ID). tnyPeriksa dipakai juga oleh Tanya suara SEBELUM menjawab Google, agar bot tidak mengaku formulir terbuka padahal gagal.
@@ -5946,11 +5978,15 @@ const TNY_LANJUT={
       catatanParts.push(msgTolak);
       tny.m.push({r:"b",t:msgTolak});
     }
+    const pesList=(Array.isArray(d.peserta)?d.peserta:[]).map(r=>r&&typeof r==="object"?{id:"",nama:tnyCleanTeks(r.nama||r.name||"",120),instansi:tnyCleanTeks(r.instansi||r.org||"",150),jabatan:tnyCleanTeks(r.jabatan||r.role||"",100)}:null).filter(r=>r&&(r.nama||r.instansi));
     const laporState={id:a.id,status:d.status||"done",actual:d.actual||"",vals,botDariAi:true};
-    const rec={status:true,vals:Object.keys(vals),fakultas:[],extras:[]};
+    const rec={status:true,vals:Object.keys(vals),fakultas:[],extras:[],peserta:false,kendala:false,tindakLanjut:false};
     if(fakultas.length){laporState.fakultas=fakultas;rec.fakultas=fakultas;}
     if(Object.keys(extras).length){laporState.extras=extras;rec.extras=Object.keys(extras);}
-    if(d.adaEksternal===true){laporState.adaEksternal=true;laporState.botAdaEksternal=true;}
+    if(pesList.length){laporState.peserta=pesList;laporState.adaEksternal=true;rec.peserta=true;}
+    else if(d.adaEksternal===true){laporState.adaEksternal=true;laporState.botAdaEksternal=true;}
+    if(d.kendala){laporState.kendala=String(d.kendala).replace(/[\u2013\u2014]/g,"-").trim().slice(0,1000);rec.kendala=true;}
+    if(d.tindakLanjut){laporState.tindakLanjut=String(d.tindakLanjut).replace(/[\u2013\u2014]/g,"-").trim().slice(0,1000);rec.tindakLanjut=true;}
     laporState.aiRec=rec;
     laporState.aiBanner="Rekomendasi AI diterapkan ke formulir. Periksa kembali lalu tekan Simpan hasil.";
     if(catatanParts.length)laporState.botCatatan=catatanParts.join(" ");
@@ -6039,16 +6075,39 @@ function tnyTerapkanLangsung(jenis,d){
       recExt.push(def.field_id);
     });
     (Array.isArray(d.extrasDitolak)?d.extrasDitolak:[]).forEach(fid=>catatTolak(fid));
-    if(d.adaEksternal===true){top.adaEksternal=true;top.botAdaEksternal=true;}
+    const pesList=(Array.isArray(d.peserta)?d.peserta:[]).map(r=>r&&typeof r==="object"?{id:"",nama:tnyCleanTeks(r.nama||r.name||"",120),instansi:tnyCleanTeks(r.instansi||r.org||"",150),jabatan:tnyCleanTeks(r.jabatan||r.role||"",100)}:null).filter(r=>r&&(r.nama||r.instansi));
+    if(pesList.length){
+      top.adaEksternal=true;
+      const curPes=(Array.isArray(top.peserta)?top.peserta:[]).filter(r=>String(r.nama||"").trim()||String(r.instansi||"").trim()||String(r.jabatan||"").trim());
+      const seen=new Set(curPes.map(r=>(String(r.nama||"").toLowerCase()+"|"+String(r.instansi||"").toLowerCase())));
+      pesList.forEach(r=>{
+        const key=r.nama.toLowerCase()+"|"+r.instansi.toLowerCase();
+        if(!seen.has(key)){seen.add(key);curPes.push(r);}
+      });
+      top.peserta=curPes;
+    }else if(d.adaEksternal===true){top.adaEksternal=true;top.botAdaEksternal=true;}
+    const hasKen=!!(d.kendala&&String(d.kendala).trim());
+    const hasTl=!!(d.tindakLanjut&&String(d.tindakLanjut).trim());
+    if(hasKen)top.kendala=String(d.kendala).replace(/[\u2013\u2014]/g,"-").trim().slice(0,1000);
+    if(hasTl)top.tindakLanjut=String(d.tindakLanjut).replace(/[\u2013\u2014]/g,"-").trim().slice(0,1000);
     top.botDariAi=true;
-    top.aiRec={status:true,vals:recVals,fakultas:newFak,extras:recExt};
+    const prevRec=top.aiRec&&typeof top.aiRec==="object"?top.aiRec:{vals:[],fakultas:[],extras:[]};
+    top.aiRec={
+      status:true,
+      vals:[...new Set([...(prevRec.vals||[]),...recVals])],
+      fakultas:[...new Set([...(prevRec.fakultas||[]),...newFak])],
+      extras:[...new Set([...(prevRec.extras||[]),...recExt])],
+      peserta:!!(prevRec.peserta||pesList.length),
+      kendala:!!(prevRec.kendala||hasKen),
+      tindakLanjut:!!(prevRec.tindakLanjut||hasTl)
+    };
     top.aiBanner="Rekomendasi AI diterapkan langsung ke formulir. Periksa kembali lalu tekan Simpan hasil.";
     if(ditolak.length){
       top.botCatatan="Isian "+ditolak.join(", ")+" tidak dikenal atau bersifat privat sehingga diabaikan. Anda dapat mengusulkannya lewat fitur Usulkan isian baru.";
     }
     top._aiForce=true;
     hpOverlay();
-    return {ok:true,count:1+recVals.length+newFak.length+recExt.length};
+    return {ok:true,count:1+recVals.length+newFak.length+recExt.length+pesList.length+(hasKen?1:0)+(hasTl?1:0)};
   }
   if(jenis==="laporan"&&top.o==="lengkapi"){
     const p=prg(top.id);if(!p)return {ok:false};
@@ -6095,7 +6154,7 @@ function tnyStatusSync(){
   if(w)w.classList.toggle("on",sua.st==="bicara");
 }
 // Mode suara melayang (ambient): pop-up orb suara di bagian bawah layar tanpa jendela chat & tanpa transkrip teks.
-const TNY_AMB_STATUS={izin:"Meminta izin mikrofon...",token:"Menyiapkan suara...",sambung:"Menyambung...",dengar:"Silakan bicara...",bicara:"Tanya CEDC menjawab...",diterapkan:"Rekomendasi masuk · lanjut bicara"};
+const TNY_AMB_STATUS={izin:"Meminta izin mikrofon...",token:"Menyiapkan suara...",sambung:"Menyambung...",dengar:"Silakan bicara...",bicara:"Tanya CEDC menjawab...",diterapkan:"Terisi · lanjut bicara"};
 function hpAmbEl(){
   let el=document.getElementById("hpAmbOrb");
   if(!el){
@@ -6254,7 +6313,7 @@ function tnyPesan(d){
       let fUse=f;
       if(sua.ambient&&f&&f.args){
         const curTop=hpTop();
-        if(f.name==="lapor_kegiatan"&&curTop?.o==="lapor"&&curTop.id){
+        if((f.name==="lapor_kegiatan"||f.name==="ubah_kegiatan")&&(curTop?.o==="lapor"||curTop?.o==="detail")&&curTop.id){
           fUse={...f,args:{...f.args,ref:String(curTop.id).slice(0,12)}};
         }else if(f.name==="isi_laporan_program"&&curTop?.o==="lengkapi"&&curTop.id&&!f.args.program){
           fUse={...f,args:{...f.args,program:String(curTop.id)}};
@@ -6263,11 +6322,20 @@ function tnyPesan(d){
       const h=K&&K.bacaPanggilan(fUse,{pustaka:db.pustaka}),c=h&&TNY_LANJUT[h.jenis]?tnyPeriksa(h.jenis,h.draf):null;
       if(c&&c.galat){galat=galat||c.galat;return {id:f.id,name:f.name,response:{error:c.galat+" Sampaikan ke PIC."}};}
       if(h&&!hasil)hasil=h;
-      if(h&&sua.ambient&&typeof tnyTerapkanLangsung==="function"&&((h.jenis==="lapor"&&hpTop()?.o==="lapor")||(h.jenis==="laporan"&&hpTop()?.o==="lengkapi"))){
-        const res=tnyTerapkanLangsung(h.jenis,h.draf);
-        if(res.ok){
+      if(h&&sua.ambient){
+        if(typeof tnyTerapkanLangsung==="function"&&((h.jenis==="lapor"&&hpTop()?.o==="lapor")||(h.jenis==="laporan"&&hpTop()?.o==="lengkapi"))){
+          const res=tnyTerapkanLangsung(h.jenis,h.draf);
+          if(res.ok){
+            langsungOk=true;
+            return {id:f.id,name:f.name,response:{output:"Rekomendasi sudah langsung terisi di formulir layar PIC (belum disimpan). Konfirmasi sangat singkat, lalu jika masih ada detail penting yang kosong (peserta eksternal, kendala, tindak lanjut, isian tambahan, atau saran bukti seperti foto/notulen), ajukan 1 pertanyaan lanjutan yang ramah; biarkan PIC melengkapi atau menekan Selesai."}};
+          }
+        }
+        // Dari layar Detail kegiatan: bila AI memanggil lapor_kegiatan, langsung buka formulir Lapor terisi sambil menjaga orb suara tetap aktif!
+        if(h.jenis==="lapor"&&hpTop()?.o==="detail"&&TNY_LANJUT.lapor){
+          sua.targetLayar="lapor";
+          TNY_LANJUT.lapor(h.draf,c);
           langsungOk=true;
-          return {id:f.id,name:f.name,response:{output:"Rekomendasi sudah langsung terisi di formulir layar PIC (belum disimpan). Konfirmasi sangat singkat, lalu jika masih ada detail penting yang kosong (atau saran bukti seperti foto/notulen yang sesuai jenis kegiatan), ajukan 1 pertanyaan lanjutan yang ramah; biarkan PIC melengkapi atau menekan Selesai."}};
+          return {id:f.id,name:f.name,response:{output:"Formulir Lapor kegiatan sudah langsung terbuka terisi rekomendasi di layar PIC (belum disimpan). Konfirmasi singkat dan tanyakan 1 hal yang masih kurang (termasuk saran bukti pendukung) bila ada."}};
         }
       }
       return {id:f.id,name:f.name,response:h?{output:"Formulir sudah disiapkan sebagai tombol di layar PIC (belum terbuka). Tanyakan apakah ada kegiatan lain atau perubahan. Formulir terbuka saat PIC menekan Selesai."}
@@ -6410,7 +6478,7 @@ const TNY_STATUS={izin:"Meminta izin mikrofon...",token:"Menyiapkan...",sambung:
 document.addEventListener("pointerdown",e=>{
   if(!sua)return;
   if(e.target.closest?.('[data-hamb-stop]')){e.preventDefault();tnyTahanKirim=Date.now()+900;hpSuaraStop("",true);return;}
-  if(e.target.closest?.('[data-hamb-ketik]')){e.preventDefault();hpSuaraStop("");hpOpen("tanya");return;}
+  if(e.target.closest?.('[data-hamb-ketik]')){e.preventDefault();hpSuaraStop("");hpOpen("tanya",null,true);return;}
   if(e.target.closest?.('[data-hact="suara-stop"]')){e.preventDefault();tnyTahanKirim=Date.now()+1400;hpSuaraStop("",true);return;}
   const drafBtn=e.target.closest?.('[data-hact="tanya-draf"]');
   if(drafBtn){e.preventDefault();tnyTahanKirim=Date.now()+1200;const x=tny.m[+drafBtn.dataset.i];if(!x)return;sua.draf=null;hpSuaraStop("");tnyBukaHalus(x.j,x.d,260);}

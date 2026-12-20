@@ -2,6 +2,15 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.12.2] - 2026-12-21
+### Added
+- **Pengisian penuh semua kolom Lapor kegiatan lewat AI (dikte & proaktif)** (selaras server `24.8.2`):
+  - AI kini dapat langsung mengisi seluruh kolom pada **Lapor kegiatan**, termasuk daftar **Peserta eksternal** (nama, instansi, jabatan; nomor HP dan email tetap disaring otomatis), **Kendala (opsional)**, dan **Tindak lanjut (opsional)** selain status, tanggal, angka hasil, fakultas, dan isian tambahan, lengkap dengan sorotan **Rekomendasi AI** (tetap tanpa simpan otomatis).
+  - Tombol tunggal AI yang bersih tanpa tombol Ketik terpisah di **Lapor kegiatan**, **Lengkapi laporan**, dan **Detail kegiatan** (semuanya memakai pop-up orb suara melayang yang sama, dengan opsi beralih ke ketik di dalam orb; dari **Detail kegiatan**, AI langsung membuka dan mengisi formulir **Lapor kegiatan** sambil menjaga sesi suara tetap aktif).
+### Changed
+- **Animasi geser & turun kartu lembar bawah HP bergaya fluid iOS (`11_gerak.js`, `01_hp_dasar.css`)**: memakai kurva pegas `cubic-bezier(.32, .72, 0, 1)`, akselerasi GPU `translate3d`, transisi mulus saat jari dilepas tanpa patah, dan durasi tutup yang mengikuti kecepatan geser jari.
+- Label status orb suara melayang dipersingkat (`Terisi · lanjut bicara`) agar tampil utuh tanpa terpotong di layar HP 390 px.
+
 ## [2.12.1] - 2026-12-21
 ### Added
 - **Mode suara melayang (Ambient Voice Orb) & rekomendasi langsung di formulir** (selaras server `24.8.1`):
