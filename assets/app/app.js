@@ -1,3 +1,408 @@
+// Aturan bukti wajib per 5 jenis kegiatan, validasi unggahan, penamaan folder Drive,
+// dan kandidat pengingat 3 hari (Tahap 4, to-do 43).
+// Modul UMD murni: jalan di Node, Apps Script, dan browser tanpa DOM/jaringan. (c) CEDC UNPRI.
+(function(root, build){
+  const api=build();
+  if(typeof module!=="undefined"&&module.exports) module.exports=api;
+  else root.CEDC_BUKTI=api;
+})(typeof globalThis!=="undefined"?globalThis:this,function(){
+  "use strict";
+
+  const KATEGORI=Object.freeze(["foto","notulen","dokumen"]);
+  const LABEL_KATEGORI=Object.freeze({
+    foto:"Foto kegiatan",
+    notulen:"Notulen",
+    dokumen:"Dokumen hasil"
+  });
+  const MAX_SIZE_BYTES=10485760; // 10 MB = 10 * 1024 * 1024
+  const MAX_THUMB_CHARS=45000;
+  const ROOT_FOLDER_NAME="CEDC Portal - Bukti Kegiatan";
+  const REMINDER_DAYS=3;
+  const BULAN_NAMA=Object.freeze([
+    "Januari","Februari","Maret","April","Mei","Juni",
+    "Juli","Agustus","September","Oktober","November","Desember"
+  ]);
+
+  const ALLOWED_MIME=Object.freeze({
+    foto:Object.freeze(["image/jpeg","image/png","image/webp"]),
+    notulen:Object.freeze([
+      "application/pdf",
+      "application/msword",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "text/plain"
+    ]),
+    dokumen:Object.freeze([
+      "application/pdf",
+      "application/msword",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "application/vnd.ms-excel",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "application/vnd.ms-powerpoint",
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "image/jpeg",
+      "image/png",
+      "image/webp"
+    ])
+  });
+
+  const ATURAN_JENIS=Object.freeze({
+    acara:Object.freeze({
+      wajib:Object.freeze([Object.freeze({kategori:"foto",min:1,label:"Foto kegiatan"})]),
+      opsional:false,
+      label:"Minimal 1 foto kegiatan"
+    }),
+    rapat:Object.freeze({
+      wajib:Object.freeze([Object.freeze({kategori:"notulen",min:1,label:"Notulen rapat"})]),
+      opsional:false,
+      label:"Minimal 1 notulen rapat"
+    }),
+    kunjungan:Object.freeze({
+      wajib:Object.freeze([
+        Object.freeze({kategori:"foto",min:1,label:"Foto kegiatan"}),
+        Object.freeze({kategori:"notulen",min:1,label:"Notulen atau berita acara"})
+      ]),
+      opsional:false,
+      label:"Minimal 1 foto kegiatan dan 1 notulen"
+    }),
+    layanan:Object.freeze({
+      wajib:Object.freeze([]),
+      opsional:true,
+      label:"Tidak ada bukti wajib (opsional)"
+    }),
+    dokumen:Object.freeze({
+      wajib:Object.freeze([Object.freeze({kategori:"dokumen",min:1,label:"Dokumen hasil"})]),
+      opsional:false,
+      label:"Minimal 1 dokumen hasil"
+    })
+  });
+
+  const isValidDate=s=>{
+    if(typeof s!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const d=new Date(s+"T00:00:00Z");
+    return !isNaN(d.getTime())&&d.toISOString().slice(0,10)===s;
+  };
+
+  const dayDiff=(fromIso,toIso)=>{
+    const a=Date.parse(fromIso+"T00:00:00Z");
+    const b=Date.parse(toIso+"T00:00:00Z");
+    return Math.floor((b-a)/86400000);
+  };
+
+  const aturanWajib=jenis=>{
+    const j=String(jenis||"").trim();
+    if(Object.prototype.hasOwnProperty.call(ATURAN_JENIS,j)){
+      const cfg=ATURAN_JENIS[j];
+      return {
+        jenis:j,
+        wajib:cfg.wajib.map(x=>({kategori:x.kategori,min:x.min,label:x.label})),
+        opsional:cfg.opsional,
+        label:cfg.label
+      };
+    }
+    return {
+      jenis:j,
+      wajib:[],
+      opsional:true,
+      label:"Tidak ada bukti wajib (opsional)"
+    };
+  };
+
+  const formatKekurangan=(aturan,kurang)=>{
+    if(!kurang.length) return "";
+    const names=kurang.map(x=>x.label);
+    const joined=names.length===1?names[0]:(names.length===2?(names[0]+" dan "+names[1]):(names.slice(0,-1).join(", ")+" dan "+names[names.length-1]));
+    const aturanText=aturan.label?aturan.label.charAt(0).toLowerCase()+aturan.label.slice(1):"";
+    return aturanText?("Belum ada "+joined+" ("+aturanText+")."):("Belum ada "+joined+".");
+  };
+
+  const cekBuktiWajib=(jenis,buktiAktif)=>{
+    const counts={foto:0,notulen:0,dokumen:0};
+    (Array.isArray(buktiAktif)?buktiAktif:[]).forEach(item=>{
+      if(!item||item.status==="deleted") return;
+      const kat=String(item.category||item.kategori||"").trim();
+      if(Object.prototype.hasOwnProperty.call(counts,kat)) counts[kat]++;
+    });
+    const aturan=aturanWajib(jenis);
+    const wajib=aturan.wajib.map(w=>{
+      const ada=counts[w.kategori]||0;
+      return {
+        kategori:w.kategori,
+        min:w.min,
+        label:w.label,
+        ada,
+        terpenuhi:ada>=w.min
+      };
+    });
+    const kurang=wajib.filter(w=>!w.terpenuhi).map(w=>({
+      kategori:w.kategori,
+      min:w.min,
+      label:w.label,
+      ada:w.ada,
+      terpenuhi:false,
+      kurangCount:w.min-w.ada
+    }));
+    const ok=kurang.length===0;
+    const pesan=ok?"":formatKekurangan(aturan,kurang);
+    return {ok,wajib,kurang,counts,pesan};
+  };
+
+  const ringkasKekurangan=(jenis,buktiAktif)=>cekBuktiWajib(jenis,buktiAktif).pesan;
+
+  const sanitizeFileName=raw=>{
+    let s=String(raw==null?"":raw).replace(/[\x00-\x1f\x7f]/g,"").trim();
+    if(!s) return "";
+    s=s.split(/[\\/]/).pop()||"";
+    s=s.replace(/\s+/g," ").trim();
+    s=s.replace(/^[.\s=+\-@]+/,"").trim();
+    if(!s) return "";
+    if(s.length>160){
+      const dot=s.lastIndexOf(".");
+      if(dot>0&&s.length-dot<=12){
+        const ext=s.slice(dot);
+        s=s.slice(0,160-ext.length).trim()+ext;
+      }else{
+        s=s.slice(0,160).trim();
+      }
+    }
+    return s;
+  };
+
+  const validasiUnggah=(item,opts={})=>{
+    if(!item||typeof item!=="object"||Array.isArray(item)){
+      throw new Error("Data unggahan bukti tidak valid.");
+    }
+    const requireData=!!(opts&&opts.requireData===true);
+    const category=String(item.category!==undefined?item.category:(item.kategori||"")).trim();
+    if(!KATEGORI.includes(category)){
+      throw new Error("Kategori bukti harus foto, notulen, atau dokumen.");
+    }
+
+    const rawMime=String(item.mimeType!==undefined?item.mimeType:(item.mime_type||"")).trim().toLowerCase().split(";")[0].trim();
+    const mimeType=rawMime==="image/jpg"?"image/jpeg":rawMime;
+    if(!ALLOWED_MIME[category].includes(mimeType)){
+      throw new Error("Format berkas ("+(mimeType||"tidak dikenal")+") tidak diizinkan untuk kategori "+LABEL_KATEGORI[category].toLowerCase()+".");
+    }
+
+    const rawFileName=item.fileName!==undefined?item.fileName:(item.file_name||"");
+    if(typeof rawFileName!=="string"&&rawFileName!==undefined&&rawFileName!==null){
+      throw new Error("Nama berkas bukti tidak valid.");
+    }
+    const fileName=sanitizeFileName(rawFileName);
+    if(!fileName){
+      throw new Error("Nama berkas bukti wajib diisi.");
+    }
+
+    const rawData=item.dataBase64!==undefined?item.dataBase64:item.data_base64;
+    if(rawData!==undefined&&rawData!==null&&typeof rawData!=="string"){
+      throw new Error("Format data berkas harus berupa teks base64.");
+    }
+    const hasData=typeof rawData==="string"&&rawData.trim()!=="";
+    if(requireData&&!hasData){
+      throw new Error("Isi berkas (dataBase64) wajib dikirim untuk diunggah.");
+    }
+
+    const rawSize=item.sizeBytes!==undefined?item.sizeBytes:item.size_bytes;
+    const hasCallerSize=rawSize!==undefined&&rawSize!==null&&rawSize!=="";
+
+    let sizeBytes=0;
+    let dataBase64="";
+    if(hasData){
+      let b64=rawData.trim().replace(/^data:[^,]*;base64,/i,"").replace(/\s+/g,"");
+      if(!b64||b64.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(b64)){
+        throw new Error("Data berkas base64 tidak valid.");
+      }
+      const padding=b64.endsWith("==")?2:(b64.endsWith("=")?1:0);
+      const decodedBytes=(b64.length*3)/4-padding;
+      if(!Number.isInteger(decodedBytes)||decodedBytes<1){
+        throw new Error("Ukuran berkas bukti tidak boleh kosong.");
+      }
+      if(decodedBytes>MAX_SIZE_BYTES){
+        throw new Error("Ukuran berkas melebihi batas maksimal 10 MB.");
+      }
+      if(hasCallerSize){
+        if(typeof rawSize==="boolean"||typeof rawSize==="object"){
+          throw new Error("Ukuran berkas (sizeBytes) tidak valid.");
+        }
+        const callerSize=Number(rawSize);
+        if(!Number.isInteger(callerSize)||callerSize!==decodedBytes){
+          throw new Error("Ukuran berkas tidak cocok dengan isi berkas yang dikirim.");
+        }
+      }
+      sizeBytes=decodedBytes;
+      dataBase64=b64;
+    }else{
+      if(!hasCallerSize||typeof rawSize==="boolean"||typeof rawSize==="object"){
+        throw new Error("Ukuran berkas (sizeBytes) wajib diisi.");
+      }
+      const nSize=Number(rawSize);
+      if(!Number.isInteger(nSize)||nSize<1){
+        throw new Error("Ukuran berkas bukti harus lebih dari 0 byte.");
+      }
+      if(nSize>MAX_SIZE_BYTES){
+        throw new Error("Ukuran berkas melebihi batas maksimal 10 MB.");
+      }
+      sizeBytes=nSize;
+    }
+
+    const rawThumb=item.thumbData!==undefined?item.thumbData:(item.thumb_data!==undefined?item.thumb_data:"");
+    if(rawThumb!==null&&rawThumb!==undefined&&typeof rawThumb!=="string"){
+      throw new Error("Format pratinjau gambar (thumbData) tidak valid.");
+    }
+    const thumbData=String(rawThumb||"").trim();
+    if(thumbData){
+      if(!/^data:image\/(jpeg|png|webp);base64,/i.test(thumbData)){
+        throw new Error("Pratinjau gambar harus berupa data URL JPEG, PNG, atau WebP.");
+      }
+      const thumbPayload=thumbData.replace(/^data:image\/(?:jpeg|png|webp);base64,/i,"");
+      if(!thumbPayload||!/^[A-Za-z0-9+/]+={0,2}$/.test(thumbPayload)||thumbPayload.length%4===1||(thumbPayload.includes("=")&&thumbPayload.length%4!==0)){
+        throw new Error("Pratinjau gambar harus berupa data URL base64 yang valid.");
+      }
+      if(thumbData.length>MAX_THUMB_CHARS){
+        throw new Error("Ukuran pratinjau gambar melebihi batas sel lembar kerja.");
+      }
+    }
+
+    return {
+      category,
+      fileName,
+      mimeType,
+      sizeBytes,
+      dataBase64,
+      thumbData
+    };
+  };
+
+  const namaFolderBulan=ym=>{
+    const s=String(ym||"").trim();
+    const m=s.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
+    if(!m) throw new Error("Format bulan folder harus YYYY-MM.");
+    return s+" "+BULAN_NAMA[Number(m[2])-1];
+  };
+
+  const namaFolderKegiatan=act=>{
+    if(!act||typeof act!=="object") throw new Error("Data kegiatan tidak valid untuk nama folder.");
+    const id=String(act.id!==undefined?act.id:(act.activity_id||"")).trim();
+    if(!id) throw new Error("ID kegiatan wajib diisi untuk nama folder.");
+    const day=String(act.day!==undefined?act.day:(act.scheduled_date||"")).trim();
+    if(!isValidDate(day)) throw new Error("Tanggal kegiatan tidak valid untuk nama folder.");
+    let safeTitle=String(act.title||"").replace(/[\\/:*?"<>|\r\n\t]/g," ").replace(/\s+/g," ").trim();
+    safeTitle=Array.from(safeTitle).slice(0,72).join("").trim();
+    if(!safeTitle) safeTitle="Kegiatan";
+    return day+" "+safeTitle+" ("+id.slice(0,8)+")";
+  };
+
+  const kandidatPengingat=(activities,todayWib)=>{
+    let today;
+    if(todayWib===undefined||todayWib===null||todayWib===""){
+      today=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta"}).format(new Date());
+    }else{
+      today=String(todayWib).trim();
+      if(!isValidDate(today)) throw new Error("Tanggal hari ini (todayWib) harus berformat YYYY-MM-DD yang valid.");
+    }
+    const out=[];
+    (Array.isArray(activities)?activities:[]).forEach(item=>{
+      const raw=item&&item.record&&typeof item.record==="object"?item.record:item;
+      if(!raw||typeof raw!=="object") return;
+      const scheduled_date=String(raw.day!==undefined?raw.day:(raw.scheduled_date||"")).trim();
+      if(!isValidDate(scheduled_date)) return;
+      const published=raw.published===true||raw.published==="TRUE";
+      if(!published) return;
+      const classification=String(raw.kind!==undefined?raw.kind:(raw.classification||"")).trim();
+      if(classification!=="report") return;
+      const program_id=String(raw.program!==undefined?raw.program:(raw.program_id||"")).trim();
+      if(!program_id) return;
+      const status=String(raw.status||"").trim();
+      if(status!=="scheduled") return;
+      const reminder_sent_at=String(raw.reminderSentAt!==undefined?raw.reminderSentAt:(raw.reminder_sent_at||"")).trim();
+      if(reminder_sent_at) return;
+      const overdueDays=dayDiff(scheduled_date,today);
+      if(overdueDays<REMINDER_DAYS) return;
+
+      const activity_id=String(raw.id!==undefined?raw.id:(raw.activity_id||"")).trim();
+      const unit_id=String(raw.unit!==undefined?raw.unit:(raw.unit_id||"")).trim();
+      const start_wib=String(raw.start!==undefined?raw.start:(raw.start_wib||"")).trim();
+      out.push({
+        ...raw,
+        id:activity_id,
+        activity_id,
+        unit:unit_id,
+        unit_id,
+        program:program_id,
+        program_id,
+        kind:classification,
+        classification,
+        day:scheduled_date,
+        scheduled_date,
+        start:start_wib,
+        start_wib,
+        overdueDays
+      });
+    });
+    out.sort((a,b)=>{
+      if(a.scheduled_date!==b.scheduled_date) return a.scheduled_date<b.scheduled_date?-1:1;
+      if(a.start_wib!==b.start_wib) return a.start_wib<b.start_wib?-1:1;
+      return a.activity_id<b.activity_id?-1:(a.activity_id>b.activity_id?1:0);
+    });
+    return out;
+  };
+
+  const susunEmailPengingat=(unit,items,portalUrl)=>{
+    const u=String(unit||"").trim();
+    const list=Array.isArray(items)?items:[];
+    const url=String(portalUrl||"https://ilmanakbareffendi.github.io/portal-cedc/").trim();
+    const subject="[Portal CEDC] Pengingat laporan kegiatan "+u+" ("+list.length+" kegiatan lewat 3 hari)";
+    const lines=[
+      "Yth. PIC Unit "+u+",",
+      "",
+      "Berikut daftar kegiatan yang telah melewati jadwal minimal 3 hari dan belum dilaporkan status pelaksanaannya di Portal Program Kerja CEDC UNPRI:",
+      ""
+    ];
+    list.forEach((item,idx)=>{
+      const title=String((item&&item.title)||"Kegiatan").trim();
+      const day=String((item&&(item.scheduled_date||item.day))||"").trim();
+      const pid=String((item&&(item.program_id||item.program))||"").trim();
+      const pname=String((item&&(item.program_name||item.programName))||"").trim();
+      const progLabel=pname?(pid?pname+" ("+pid+")":pname):(pid||"-");
+      const actType=String((item&&(item.activityType||item.activity_type))||"").trim();
+      const aturan=aturanWajib(actType);
+      lines.push((idx+1)+". "+title);
+      lines.push("   Tanggal jadwal: "+day);
+      lines.push("   Program: "+progLabel);
+      lines.push("   Bukti wajib saat lapor Terlaksana: "+aturan.label);
+    });
+    lines.push("");
+    lines.push("Silakan buka Portal CEDC untuk melengkapi status kegiatan dan mengunggah bukti:");
+    lines.push(url);
+    lines.push("");
+    lines.push("Terima kasih.");
+    lines.push("Pusat Pengembangan Karir dan Kewirausahaan (CEDC) UNPRI");
+    return {subject,body:lines.join("\n")};
+  };
+
+  return {
+    KATEGORI,
+    LABEL_KATEGORI,
+    MAX_SIZE_BYTES,
+    MAX_THUMB_CHARS,
+    ROOT_FOLDER_NAME,
+    REMINDER_DAYS,
+    BULAN_NAMA,
+    ALLOWED_MIME,
+    ATURAN_JENIS,
+    aturanWajib,
+    cekBuktiWajib,
+    ringkasKekurangan,
+    validasiUnggah,
+    namaFolderBulan,
+    namaFolderKegiatan,
+    kandidatPengingat,
+    susunEmailPengingat
+  };
+});
+
 // Metadata jenis kegiatan, 9 fakultas resmi UNPRI, pengurai tempel daftar peserta,
 // dan penghitung otomatis indikator unik (Tahap 2, to-do 41).
 // Modul UMD murni: jalan di Node, Apps Script, dan browser tanpa ketergantungan DOM/jaringan. (c) CEDC UNPRI.
@@ -1155,7 +1560,18 @@ function persist(kind,record,extra){
   const task=(recordJobs.get(k)||Promise.resolve()).then(async()=>{
     const saved=await CEDCPilot.bridge(google,"pilotSaveRecord",{kind,record:snapshot,revision:recordRevs.get(k)||0,...(extra||{})});
     recordRevs.set(k,saved.revision);
-    if(saved.record&&kind==="activity"){const a=act(saved.record.id);if(a&&saved.record.eventId)a.eventId=saved.record.eventId;}
+    if(saved.record&&kind==="activity"){
+      const syncFields=t=>{
+        if(saved.record.eventId)t.eventId=saved.record.eventId;
+        if(saved.record.driveFolderId!==undefined)t.driveFolderId=saved.record.driveFolderId;
+        if(saved.record.driveFolderUrl!==undefined)t.driveFolderUrl=saved.record.driveFolderUrl;
+        if(saved.record.reminderSentAt!==undefined)t.reminderSentAt=saved.record.reminderSentAt;
+        if(Array.isArray(saved.record.bukti))t.bukti=saved.record.bukti;
+      };
+      const a=act(saved.record.id);
+      if(a)syncFields(a);
+      if(record&&record!==a)syncFields(record);
+    }
     if(saved.calendar?.message)snack(saved.calendar.message);
   });
   recordJobs.set(k,task);task.finally(()=>{if(recordJobs.get(k)===task)recordJobs.delete(k);}).catch(()=>{});
@@ -2135,7 +2551,8 @@ function hpTindakan(){
   if(!t.n)return h+hpEmpty("Semua beres","Tidak ada kegiatan, laporan, atau undangan yang menunggu unit Anda.")+'</section>';
   if(t.lapor.length)h+=hpSec("Kegiatan belum dilaporkan",t.lapor.length)+t.lapor.map((a,i)=>{
     const late=HPL.dayDiff(a.day,td);
-    const sub=(a.day===td?"Hari ini · selesai "+hm(a.end):fShort(a.day))+(late>0?' · <em class="late">lewat '+late+' hari</em>':'');
+    const remind=late>=3?' · <span class="hp-remind-tag" data-hremind-tag>Pengingat 3 hari</span>':'';
+    const sub=(a.day===td?"Hari ini · selesai "+hm(a.end):fShort(a.day))+(late>0?' · <em class="late">lewat '+late+' hari</em>':'')+remind;
     return hpTodoRow(hpDot("var(--ol)","rg"),a.title,sub,hpAb("Lapor",'data-hlapor="'+esc(a.id)+'"',i===0&&late>0),'data-hlapor="'+esc(a.id)+'"',a.id);
   }).join("");
   if(t.cek.length)h+=hpSec("Kegiatan perlu dilengkapi",t.cek.length)+t.cek.map(a=>{
@@ -2813,6 +3230,14 @@ function hpDetail(top){
   if(a.status==="cancelled")b+='<div class="hbox">Kegiatan ini dibatalkan.'+(a.published&&live&&(a.source!=="calendar"||a.eventId)?" Acaranya di Master Agenda ikut dibatalkan.":"")+'</div>';
   else if(can&&live&&a.published&&a.kind!=="draft"&&a.status==="scheduled")
     b+=top.cancel?'<div class="hbox bad"><b>Batalkan kegiatan ini?</b> Acara di Master Agenda ikut dibatalkan'+((a.guests||[]).length?" dan PIC unit tamu menerima email pembatalan":"")+'. Catatan kegiatan tetap ada dengan status Dibatalkan.<div class="hrowr">'+hpAb("Ya, batalkan",'data-hact="d-batal-ya"',true)+hpAb("Tidak jadi",'data-hact="d-batal-tidak"')+'</div></div>':'<div class="hrowl"><button type="button" class="hlink m" data-hact="d-ubah">'+J.pen+'Ubah kegiatan</button><button type="button" class="hlink m red" data-hact="d-batal">Batalkan kegiatan</button></div>';
+  const canViewBukti=isAdmin()||!!sess?.analyst||unit==="ANALIS"||a.unit===unit;
+  const canEditBukti=related(a)&&!!a.published&&a.status!=="cancelled"&&a.kind!=="draft";
+  const hasBuktiContent=!!hpSafeDriveUrl(a.driveFolderUrl)||(Array.isArray(a.bukti)&&a.bukti.some(x=>x&&x.status!=="deleted"));
+  if(canViewBukti&&(canEditBukti||hasBuktiContent)){
+    const KJ=globalThis.CEDC_KEGIATAN_JENIS;
+    const rawActType=(p&&(p.activityType||(KJ?.dariKatalog?KJ.dariKatalog(p.id):"")))||"";
+    b+=hpBuktiCardHtml(a,rawActType,{mode:"detail",canEdit:canEditBukti});
+  }
   return {body:b,foot:open&&!calDraft?hpDetailFoot(a,top):""};
 }
 // Buka formulir Buat kegiatan dalam mode ubah (dipakai tombol "Ubah kegiatan" dan bot). d = isian pengganti (boleh kosong).
@@ -2885,11 +3310,201 @@ function hpUsulanSubformHtml(top){
     '<p class="herr-in" id="hpUsulanErr" hidden></p>'+
     '<div class="hrowr"><button type="button" class="hab" data-hex-usulan-close>Batal</button><button type="button" class="hab f" data-hex-usulan-send>Kirim usulan</button></div></div>';
 }
+function hpSafeThumbUrl(u){
+  const s=String(u||"").trim();
+  return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(s)?s:"";
+}
+function hpSafeDriveUrl(u){
+  const s=String(u||"").trim();
+  return /^https:\/\//i.test(s)?s:"";
+}
+function hpFormatBytes(n){
+  const v=Number(n)||0;
+  if(v<1024)return v+" B";
+  if(v<1048576)return Math.max(1,Math.round(v/1024))+" KB";
+  return (v/1048576).toFixed(1).replace(".",",")+" MB";
+}
+function hpB64Bytes(b64){
+  if(!b64)return 0;
+  const pad=b64.endsWith("==")?2:b64.endsWith("=")?1:0;
+  return (b64.length*3)/4-pad;
+}
+function hpInferMime(file){
+  let mime=String(file?.type||"").trim().toLowerCase().split(";")[0].trim();
+  if(mime==="image/jpg")mime="image/jpeg";
+  if(!mime&&file?.name){
+    const ext=(String(file.name).split(".").pop()||"").toLowerCase();
+    const map={pdf:"application/pdf",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",ppt:"application/vnd.ms-powerpoint",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation",txt:"text/plain",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp"};
+    mime=map[ext]||"";
+  }
+  return mime;
+}
+function hpReadFileDataUrl(file){
+  return new Promise((resolve,reject)=>{
+    const r=new FileReader();
+    r.onload=()=>resolve(String(r.result||""));
+    r.onerror=()=>reject(new Error("Gagal membaca berkas dari perangkat."));
+    r.readAsDataURL(file);
+  });
+}
+function hpLoadImg(dataUrl){
+  return new Promise((resolve,reject)=>{
+    const img=new Image();
+    img.onload=()=>resolve(img);
+    img.onerror=()=>reject(new Error("Berkas gambar tidak dapat dibuka."));
+    img.src=dataUrl;
+  });
+}
+async function hpKecilkanFoto(file){
+  if(!file)throw new Error("Pilih berkas gambar terlebih dahulu.");
+  const mime=hpInferMime(file);
+  if(!["image/jpeg","image/png","image/webp"].includes(mime)){
+    throw new Error("Format foto harus JPG, PNG, atau WebP.");
+  }
+  if(typeof file.size==="number"&&file.size<1)throw new Error("Berkas gambar kosong.");
+  const dataUrl=await hpReadFileDataUrl(file);
+  const img=await hpLoadImg(dataUrl);
+  const w=img.naturalWidth||img.width||1,h=img.naturalHeight||img.height||1;
+  const scale=Math.min(1,1600/Math.max(w,h));
+  const cw=Math.max(1,Math.round(w*scale)),ch=Math.max(1,Math.round(h*scale));
+  const c=document.createElement("canvas");c.width=cw;c.height=ch;
+  const ctx=c.getContext("2d");
+  if(!ctx)throw new Error("Peramban tidak mendukung pengolahan gambar.");
+  ctx.fillStyle="#ffffff";ctx.fillRect(0,0,cw,ch);
+  ctx.drawImage(img,0,0,cw,ch);
+  const BUK=globalThis.CEDC_BUKTI;
+  const maxBytes=BUK?.MAX_SIZE_BYTES||10485760;
+  let outUrl=c.toDataURL("image/jpeg",0.82);
+  let dataBase64=outUrl.replace(/^data:[^,]*;base64,/i,"").replace(/\s+/g,"");
+  let sizeBytes=hpB64Bytes(dataBase64);
+  if(sizeBytes>maxBytes){
+    outUrl=c.toDataURL("image/jpeg",0.65);
+    dataBase64=outUrl.replace(/^data:[^,]*;base64,/i,"").replace(/\s+/g,"");
+    sizeBytes=hpB64Bytes(dataBase64);
+  }
+  if(sizeBytes<1)throw new Error("Hasil pengolahan foto kosong.");
+  if(sizeBytes>maxBytes)throw new Error("Ukuran foto melebihi batas maksimal 10 MB.");
+  const maxThumb=BUK?.MAX_THUMB_CHARS||45000;
+  const tScale=Math.min(1,240/Math.max(w,h));
+  let tw=Math.max(1,Math.round(w*tScale)),th=Math.max(1,Math.round(h*tScale));
+  const tc=document.createElement("canvas");tc.width=tw;tc.height=th;
+  const tctx=tc.getContext("2d");
+  let thumbData="";
+  if(tctx){
+    tctx.fillStyle="#ffffff";tctx.fillRect(0,0,tw,th);
+    tctx.drawImage(img,0,0,tw,th);
+    thumbData=tc.toDataURL("image/jpeg",0.72);
+    if(thumbData.length>maxThumb)thumbData=tc.toDataURL("image/jpeg",0.5);
+    if(thumbData.length>maxThumb){
+      tw=Math.max(1,Math.round(tw*0.7));th=Math.max(1,Math.round(th*0.7));
+      tc.width=tw;tc.height=th;
+      tctx.fillStyle="#ffffff";tctx.fillRect(0,0,tw,th);
+      tctx.drawImage(img,0,0,tw,th);
+      thumbData=tc.toDataURL("image/jpeg",0.5);
+    }
+    if(thumbData.length>maxThumb)thumbData="";
+  }
+  const base=String(file.name||"foto.jpg").replace(/\.[^.]+$/,"").trim()||"foto";
+  const fileName=(base+".jpg").slice(0,160);
+  const item={category:"foto",fileName,mimeType:"image/jpeg",sizeBytes,dataBase64,thumbData};
+  return BUK?.validasiUnggah?BUK.validasiUnggah(item,{requireData:true}):item;
+}
+async function hpBacaBerkas(file,category){
+  if(!file)throw new Error("Pilih berkas terlebih dahulu.");
+  const cat=String(category||"").trim();
+  if(cat==="foto")return hpKecilkanFoto(file);
+  const BUK=globalThis.CEDC_BUKTI;
+  if(!["notulen","dokumen"].includes(cat))throw new Error("Kategori bukti tidak valid.");
+  const mime=hpInferMime(file);
+  const allowed=BUK?.ALLOWED_MIME?.[cat];
+  if(allowed&&!allowed.includes(mime)){
+    throw new Error("Format berkas ("+(mime||"tidak dikenal")+") tidak diizinkan untuk kategori "+(BUK?.LABEL_KATEGORI?.[cat]||cat).toLowerCase()+".");
+  }
+  const maxBytes=BUK?.MAX_SIZE_BYTES||10485760;
+  if(!file.size||file.size<1)throw new Error("Ukuran berkas bukti tidak boleh kosong.");
+  if(file.size>maxBytes)throw new Error("Ukuran berkas melebihi batas maksimal 10 MB.");
+  const dataUrl=await hpReadFileDataUrl(file);
+  const dataBase64=String(dataUrl||"").replace(/^data:[^,]*;base64,/i,"").replace(/\s+/g,"");
+  const sizeBytes=hpB64Bytes(dataBase64);
+  if(sizeBytes<1)throw new Error("Ukuran berkas bukti tidak boleh kosong.");
+  if(sizeBytes>maxBytes)throw new Error("Ukuran berkas melebihi batas maksimal 10 MB.");
+  let thumbData="";
+  if(cat==="notulen"&&/^image\/(jpeg|png|webp)$/i.test(mime)){
+    const shrunk=await hpKecilkanFoto(file);
+    thumbData=shrunk.thumbData||"";
+  }
+  const item={category:cat,fileName:String(file.name||cat).trim()||cat,mimeType:mime,sizeBytes,dataBase64,thumbData};
+  return BUK?.validasiUnggah?BUK.validasiUnggah(item,{requireData:true}):item;
+}
+function hpBuktiCardHtml(a,rawActType,opts={}){
+  const mode=opts.mode==="detail"?"detail":"lapor",canEdit=!!opts.canEdit;
+  const BUK=globalThis.CEDC_BUKTI;
+  const list=(Array.isArray(a?.bukti)?a.bukti:[]).filter(x=>x&&x.status!=="deleted");
+  const folderUrl=hpSafeDriveUrl(a?.driveFolderUrl);
+  const aturan=BUK?.aturanWajib?BUK.aturanWajib(rawActType):{jenis:rawActType,wajib:[],opsional:true,label:"Tidak ada bukti wajib (opsional)"};
+  const cek=BUK?.cekBuktiWajib?BUK.cekBuktiWajib(rawActType,list):{ok:true,wajib:[],kurang:[],counts:{},pesan:""};
+  let badge="";
+  if(mode==="lapor"||aturan.wajib.length){
+    badge=aturan.wajib.length?(cek.ok?'<span class="hlab ok">Lengkap</span>':'<span class="hlab hp-bukti-kurang">Wajib belum lengkap</span>'):'<span class="hlab">Opsional</span>';
+  }
+  let checklist="";
+  if(mode==="lapor"){
+    if(aturan.wajib.length){
+      checklist='<div class="hp-bukti-reqs">'+cek.wajib.map(w=>'<div class="hp-bukti-req" data-hbukti-cek="'+(w.terpenuhi?"ok":"kurang")+'">'+(w.terpenuhi?J.ok:'<span class="hp-bukti-dot" aria-hidden="true"></span>')+'<span>'+esc(w.label)+' ('+w.ada+'/'+w.min+')</span></div>').join("")+'</div>';
+    }else{
+      checklist='<p class="hhint m0" data-hbukti-cek="ok">Tidak ada bukti wajib (opsional). Anda tetap dapat melampirkan foto, notulen, atau dokumen.</p>';
+    }
+  }
+  let gallery="";
+  if(mode==="detail"){
+    const gal=list.filter(b=>b.category==="foto").map(b=>({b,th:hpSafeThumbUrl(b.thumbData),u:hpSafeDriveUrl(b.driveUrl)})).filter(x=>x.th);
+    if(gal.length){
+      gallery='<div class="hp-bukti-gallery">'+gal.map(x=>{
+        const img='<img src="'+x.th+'" alt="'+esc(x.b.fileName||"Foto kegiatan")+'">';
+        return x.u?'<a class="hp-bukti-gal-item" href="'+esc(x.u)+'" target="_blank" rel="noopener" title="'+esc(x.b.fileName||"Buka foto")+'">'+img+'</a>':'<div class="hp-bukti-gal-item">'+img+'</div>';
+      }).join("")+'</div>';
+    }
+  }
+  const itemsHtml=list.length?list.map(b=>{
+    const th=hpSafeThumbUrl(b.thumbData),url=hpSafeDriveUrl(b.driveUrl);
+    const katLbl=BUK?.LABEL_KATEGORI?.[b.category]||b.category||"Bukti";
+    const badgeTxt=b.category==="foto"?"Foto":b.category==="notulen"?"Notulen":"Dok";
+    const sizeTxt=Number(b.sizeBytes)>0?hpFormatBytes(Number(b.sizeBytes)):"";
+    return '<div class="hp-bukti-item" data-hbukti-id="'+esc(b.id||"")+'">'+(th?'<img class="hp-bukti-thumb" src="'+th+'" alt="'+esc(b.fileName||katLbl)+'">':'<span class="hp-bukti-badge">'+esc(badgeTxt)+'</span>')+'<span class="bd"><b>'+esc(b.fileName||katLbl)+'</b><small>'+esc(katLbl+(sizeTxt?" · "+sizeTxt:""))+'</small></span><span class="hp-bukti-item-acts">'+(url?'<a class="hab hp-bukti-open" href="'+esc(url)+'" target="_blank" rel="noopener">Buka</a>':"")+(canEdit&&b.id?'<button type="button" class="hlink m red hpes-rm" data-hbukti-rm="'+esc(b.id)+'">Hapus</button>':"")+'</span></div>';
+  }).join(""):'<p class="hhint m0">Belum ada bukti yang diunggah.</p>';
+  let acts="";
+  if(canEdit){
+    acts='<div class="hp-bukti-actions"><button type="button" class="hab" data-hbukti-pick="foto">+ Unggah foto</button><button type="button" class="hab" data-hbukti-pick="notulen">+ Unggah notulen</button><button type="button" class="hab" data-hbukti-pick="dokumen">+ Unggah dokumen</button>'+
+      '<input type="file" data-hbukti-file="foto" accept="image/jpeg,image/png,image/webp" hidden>'+
+      '<input type="file" data-hbukti-file="notulen" accept=".pdf,.doc,.docx,.txt,image/jpeg,image/png,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" hidden>'+
+      '<input type="file" data-hbukti-file="dokumen" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,image/jpeg,image/png,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden></div>'+
+      '<p class="hhint m0" data-hbukti-busy hidden></p>';
+  }
+  return '<div class="hp-bukti-card" data-hbukti-card'+(mode==="detail"?" data-hdetail-bukti":"")+' data-hbukti-act="'+esc(a?.id||"")+'" data-hbukti-mode="'+mode+'">'+
+    '<div class="hp-bukti-head"><b>Bukti kegiatan</b>'+badge+(folderUrl?'<a class="hab hp-bukti-folder" data-hbukti-folder href="'+esc(folderUrl)+'" target="_blank" rel="noopener">Buka folder Drive</a>':"")+'</div>'+
+    checklist+gallery+'<div class="hp-bukti-list" data-hbukti-list>'+itemsHtml+'</div>'+acts+'</div>';
+}
+function hpRefreshBuktiCard(actId){
+  const a=act(actId);if(!a)return;
+  const p=prg(a.program),KJ=globalThis.CEDC_KEGIATAN_JENIS;
+  const rawActType=(p&&(p.activityType||(KJ?.dariKatalog?KJ.dariKatalog(p.id):"")))||"";
+  $$('[data-hbukti-card][data-hbukti-act="'+CSS.escape(actId)+'"]',hpRoot).forEach(card=>{
+    const mode=card.dataset.hbuktiMode==="detail"?"detail":"lapor";
+    const canEdit=mode==="lapor"?related(a):(related(a)&&!!a.published&&a.status!=="cancelled"&&a.kind!=="draft");
+    card.outerHTML=hpBuktiCardHtml(a,rawActType,{mode,canEdit});
+  });
+  const BUK=globalThis.CEDC_BUKTI,err=$("#hpErr");
+  if(err&&!err.hidden&&BUK?.cekBuktiWajib){
+    const list=(Array.isArray(a.bukti)?a.bukti:[]).filter(x=>x&&x.status!=="deleted");
+    if(BUK.cekBuktiWajib(rawActType,list).ok&&err.textContent.indexOf("Bukti kegiatan wajib")===0){err.hidden=true;err.textContent="";}
+  }
+}
 function hpLapor(top){
   const a=act(top.id);if(!a||!related(a)||a.kind!=="report"||!a.program)return null;
   const p=prg(a.program);if(!p)return null;
   const KJ=globalThis.CEDC_KEGIATAN_JENIS;
-  const actType=(p&&(p.activityType||KJ?.dariKatalog?.(p.id)))||"dokumen";
+  const rawActType=(p&&(p.activityType||(KJ?.dariKatalog?KJ.dariKatalog(p.id):"")))||"";
+  const actType=rawActType||"dokumen";
   const jenisInfo=KJ?.infoJenis?.(actType)||{kode:actType,label:({acara:"Acara dengan peserta",kunjungan:"Kunjungan atau audiensi",rapat:"Rapat atau koordinasi",layanan:"Layanan rutin",dokumen:"Pekerjaan dokumen atau sistem"})[actType]||actType,wajibEksternal:actType==="kunjungan",tampilFakultas:actType==="acara"||actType==="rapat",labelSaklar:actType==="rapat"?"Ada peserta di luar CEDC?":"Ada peserta eksternal?"};
   const pPinned=Array.isArray(p.pinnedFields)?p.pinnedFields:[];
   const activePinned=pPinned.filter(fid=>{const d=pustakaById(fid);return d&&d.status==="active";});
@@ -2921,6 +3536,7 @@ function hpLapor(top){
   b+='<div'+(done?"":" hidden")+' id="hpLapDone">'+hpFl("Tanggal pelaksanaan",'<span class="v" data-hshow="actual">'+esc(HARI[dow(v)]+", "+dnum(v)+" "+BULAN[mnum(v)]+" "+v.slice(0,4))+'</span>'+J.cal+'<input class="ov" type="date" name="actual" value="'+esc(v)+'" max="'+today()+'" aria-label="Tanggal pelaksanaan">',"cal");
   if(sums.length)b+='<div class="hlbl">Hasil untuk laporan program</div>'+sums.map(i=>{const val=top.vals?.[i.id]??a.results?.[i.id]??"",def=String(i.definition||"").trim();return '<div class="hnum"><span class="bd"><b>'+esc(i.name)+'</b>'+(def?'<p class="harti">'+esc(def)+'</p>':"")+'<small>'+esc(i.measure)+(val===""?" · belum diketahui":"")+'</small></span><span class="stp"><button type="button" data-hstep="-1" aria-label="Kurangi">−</button><input name="'+esc(i.id)+'" type="number" min="0" step="any" inputmode="decimal" value="'+esc(val)+'" placeholder="-" aria-label="'+esc(i.name)+'"><button type="button" data-hstep="1" aria-label="Tambah">+</button></span></div>';}).join("")+'<p class="hhint">'+J.info+'Biarkan kosong bila belum tahu. Isi 0 hanya jika memang nol.</p>';
   else b+='<p class="hhint">'+J.info+(p.indicators.some(i=>i.method==="COUNT")?'Program ini dihitung otomatis dari jumlah kegiatan terlaksana; tidak ada angka yang perlu diisi.':'Program ini tidak memerlukan angka per kegiatan; capaian diisi di Laporan bulanan.')+'</p>';
+  b+=hpBuktiCardHtml(a,rawActType,{mode:"lapor",canEdit:true});
   if(jenisInfo.tampilFakultas||p.id==="CARU-P03"){
     const faks=KJ?.FAKULTAS||HPFAK_FB,selFaks=Array.isArray(top.fakultas)?top.fakultas:[];
     const fakNames=selFaks.map(k=>faks.find(f=>f.kode===k)?.nama||KJ?.namaFakultas?.(k)||k);
@@ -2968,8 +3584,14 @@ async function hpSaveLapor(form){
   const d=new FormData(form),original=act(form.dataset.id),status=d.get("status");
   let extra;
   if(status==="done"){
-    const p=prg(original.program),KJ=globalThis.CEDC_KEGIATAN_JENIS;
-    const actType=(p&&(p.activityType||KJ?.dariKatalog?.(p.id)))||"dokumen";
+    const p=prg(original.program),KJ=globalThis.CEDC_KEGIATAN_JENIS,BUK=globalThis.CEDC_BUKTI;
+    const rawActType=(p&&(p.activityType||(KJ?.dariKatalog?KJ.dariKatalog(p.id):"")))||"";
+    const actType=rawActType||"dokumen";
+    const currentBukti=(Array.isArray(original.bukti)?original.bukti:[]).filter(x=>x&&x.status!=="deleted");
+    if(original.status!=="done"&&BUK?.cekBuktiWajib){
+      const cekBukti=BUK.cekBuktiWajib(rawActType,currentBukti);
+      if(!cekBukti.ok)throw new Error("Bukti kegiatan wajib belum lengkap: "+cekBukti.pesan);
+    }
     const wajibEkst=actType==="kunjungan",adaEksternal=wajibEkst?true:!!top?.adaEksternal;
     const pesertaRaw=(top?.peserta||[]).map(r=>({
       id:r.id||"",
@@ -3002,7 +3624,8 @@ async function hpSaveLapor(form){
       fakultas:Array.isArray(top?.fakultas)?[...top.fakultas]:[],
       adaEksternal,
       peserta:adaEksternal?pesertaRaw:[],
-      extras
+      extras,
+      bukti:currentBukti
     };
   }else{
     extra={
@@ -3011,7 +3634,8 @@ async function hpSaveLapor(form){
       fakultas:Array.isArray(original.fakultas)?[...original.fakultas]:[],
       adaEksternal:!!original.adaEksternal,
       peserta:Array.isArray(original.peserta)?original.peserta.map(x=>({...x})):[],
-      extras:original.extras&&typeof original.extras==="object"?{...original.extras}:{}
+      extras:original.extras&&typeof original.extras==="object"?{...original.extras}:{},
+      bukti:Array.isArray(original.bukti)?original.bukti.map(x=>({...x})):[]
     };
   }
   const a=m.recordResult(db,unit,{...original},status,d.get("actual"),Object.fromEntries(d),extra);
@@ -3192,9 +3816,79 @@ async function hpClick(t,e){
   if(d.hmeet){const a=m.finishMeet(unit,act(top.id),d.hmeet);await persist("activity",a);save();hpRender();if(d.hmeet==="retry")finishLater(a);return;}
   if(d.hexUsulanSend!==undefined){t.disabled=true;try{await hpUsulanKirim(top);}finally{if(t.isConnected)t.disabled=false;}return;}
   if(d.husulanApprove!==undefined||d.husulanReject!==undefined){t.disabled=true;try{await hpTinjauUsulan(top,d.husulanApprove!==undefined?d.husulanApprove:d.husulanReject,d.husulanApprove!==undefined?"approved":"rejected");}finally{if(t.isConnected)t.disabled=false;}return;}
-  if(d.hpustNewSave!==undefined){t.disabled=true;try{await hpPustakaTambah(top);}finally{if(t.isConnected)t.disabled=false;}return;}
-  if(d.hpustToggle!==undefined){t.disabled=true;try{await hpPustakaToggle(d.hpustToggle);}finally{if(t.isConnected)t.disabled=false;}return;}
-  if(d.hsubmit||d.hact){if((d.hsubmit||d.hact==="d-batal-ya")&&typeof tnyTahanKirim!=="undefined"&&Date.now()<tnyTahanKirim)return;t.disabled=true;try{if(d.hsubmit)await hpSubmit(d.hsubmit,t,top);else await hpAct(d.hact,t,top);}finally{if(t.isConnected)t.disabled=false;}}
+    if(d.hpustNewSave!==undefined){t.disabled=true;try{await hpPustakaTambah(top);}finally{if(t.isConnected)t.disabled=false;}return;}
+    if(d.hpustToggle!==undefined){t.disabled=true;try{await hpPustakaToggle(d.hpustToggle);}finally{if(t.isConnected)t.disabled=false;}return;}
+    if(d.hbuktiPick){const card=t.closest("[data-hbukti-card]"),inp=card&&$('input[type="file"][data-hbukti-file="'+CSS.escape(d.hbuktiPick)+'"]',card);if(inp){inp.value="";inp.click();}return;}
+    if(d.hbuktiRm){t.disabled=true;try{await hpHapusBukti(t,d.hbuktiRm,top);}finally{if(t.isConnected)t.disabled=false;}return;}
+    if(d.hsubmit||d.hact){if((d.hsubmit||d.hact==="d-batal-ya")&&typeof tnyTahanKirim!=="undefined"&&Date.now()<tnyTahanKirim)return;t.disabled=true;try{if(d.hsubmit)await hpSubmit(d.hsubmit,t,top);else await hpAct(d.hact,t,top);}finally{if(t.isConnected)t.disabled=false;}}
+  }
+function hpBuktiBusy(card,busy,msg=""){
+  if(!card||!card.isConnected)return;
+  $$("[data-hbukti-pick],[data-hbukti-rm]",card).forEach(b=>{b.disabled=!!busy;});
+  const st=$("[data-hbukti-busy]",card);
+  if(st){st.textContent=msg||"";st.hidden=!busy||!msg;}
+}
+async function hpUnggahBuktiInput(input,top){
+  const category=input.dataset.hbuktiFile,file=input.files&&input.files[0];
+  if(!file)return;
+  const card=input.closest("[data-hbukti-card]");
+  const actId=card?.dataset.hbuktiAct||top?.id;
+  const a=act(actId);
+  if(!a||!related(a))throw new Error("Hanya PIC unit pemilik yang dapat mengunggah bukti.");
+  hpBuktiBusy(card,true,"Menyiapkan berkas...");
+  try{
+    if(top&&$("#hpLap"))hpLaporSync(top);
+    const payload=await hpBacaBerkas(file,category);
+    hpBuktiBusy(card,true,live?"Mengunggah ke Google Drive...":"Menyimpan bukti...");
+    if(live){
+      const res=await CEDCPilot.bridge(google,"unggahBukti",{activityId:a.id,...payload});
+      if(res?.activity&&res.activity.id){
+        const idx=db.activities.findIndex(x=>x.id===res.activity.id);
+        if(idx>=0)Object.assign(db.activities[idx],res.activity);else db.activities.push(res.activity);
+      }else if(res?.bukti){
+        a.bukti=Array.isArray(a.bukti)?[...a.bukti,res.bukti]:[res.bukti];
+        if(res.folder?.id)a.driveFolderId=res.folder.id;
+        if(res.folder?.url)a.driveFolderUrl=res.folder.url;
+      }
+      save();
+    }else{
+      a.bukti=Array.isArray(a.bukti)?a.bukti:[];
+      a.bukti.push({id:"ev-"+uuid().slice(0,8),activityId:a.id,unit:a.unit,category:payload.category,fileName:payload.fileName,mimeType:payload.mimeType,sizeBytes:payload.sizeBytes,driveFileId:"lokal-"+uuid().slice(0,8),driveUrl:"",thumbData:payload.thumbData||"",uploadedBy:sess?.email||"lokal@cedc",uploadedAt:new Date().toISOString()});
+      save();
+    }
+    hpRefreshBuktiCard(a.id);
+    snack("Bukti berhasil diunggah.");
+  }finally{
+    if(input.isConnected)input.value="";
+    hpBuktiBusy(card,false);
+  }
+}
+async function hpHapusBukti(btn,evidenceId,top){
+  const card=btn.closest("[data-hbukti-card]");
+  const actId=card?.dataset.hbuktiAct||top?.id;
+  const a=act(actId);
+  if(!a||!related(a))throw new Error("Hanya PIC unit pemilik yang dapat menghapus bukti.");
+  if(top&&$("#hpLap"))hpLaporSync(top);
+  hpBuktiBusy(card,true,"Menghapus bukti...");
+  try{
+    if(live){
+      const res=await CEDCPilot.bridge(google,"hapusBukti",{evidenceId});
+      if(res?.activity&&res.activity.id){
+        const idx=db.activities.findIndex(x=>x.id===res.activity.id);
+        if(idx>=0)Object.assign(db.activities[idx],res.activity);
+      }else{
+        a.bukti=(Array.isArray(a.bukti)?a.bukti:[]).filter(x=>x&&x.id!==evidenceId);
+      }
+      save();
+    }else{
+      a.bukti=(Array.isArray(a.bukti)?a.bukti:[]).filter(x=>x&&x.id!==evidenceId);
+      save();
+    }
+    hpRefreshBuktiCard(a.id);
+    snack("Bukti dihapus.");
+  }finally{
+    hpBuktiBusy(card,false);
+  }
 }
 async function hpUsulanKirim(top){
   hpLaporSync(top);
@@ -3313,6 +4007,8 @@ hpRoot.addEventListener("change",e=>{
   }else if(e.target.closest("#hpPustaka")&&top){
     hpPustakaSync(top);
     if(e.target.matches("[data-husulan-edit-type],[data-hpust-new-type]"))hpOverlay();
+  }else if(e.target.matches("[data-hbukti-file]")){
+    hpUnggahBuktiInput(e.target,top).catch(hpFail);
   }
 });
 // Kotak tanggal/jam: ketuk di mana saja membuka pemilih bawaan HP.
@@ -3372,7 +4068,11 @@ function hpUnitToggle(u){off.has(u)?off.delete(u):off.add(u);if(off.size>=UNITS.
 function hpTodoItems(t){
   const td=today(),it=[];
   const lap=a=>'data-hlapor="'+esc(a.id)+'"',buka=a=>'data-hopen-a="'+esc(a.id)+'"';
-  t.lapor.forEach(a=>{const late=HPL.dayDiff(a.day,td);it.push([a.title,esc(a.day===td?"Hari ini · selesai "+hm(a.end):fShort(a.day))+(late>0?' · <em class="late">lewat '+late+' hari</em>':''),hpAb("Lapor",lap(a),true),lap(a)]);});
+  t.lapor.forEach(a=>{
+    const late=HPL.dayDiff(a.day,td);
+    const remind=late>=3?' · <span class="hp-remind-tag" data-hremind-tag>Pengingat 3 hari</span>':'';
+    it.push([a.title,esc(a.day===td?"Hari ini · selesai "+hm(a.end):fShort(a.day))+(late>0?' · <em class="late">lewat '+late+' hari</em>':'')+remind,hpAb("Lapor",lap(a),true),lap(a)]);
+  });
   t.prog.forEach(x=>{const at='data-hprog="'+esc(x.p.id)+'" data-hmo="'+t.mo+'"';it.push([x.p.name,x.k.filled?x.k.filled+" dari "+x.k.n+" diisi":"Belum diisi · tenggat 5 "+B3[mnum(addMonth(t.mo,1)+"-01")],hpAb(x.k.filled?"Lengkapi":"Isi",at),at]);});
   t.und.forEach(a=>it.push([a.title,"Undangan kalender · tamu luar",hpAb("Catat",buka(a)),buka(a)]));
   t.cek.forEach(a=>it.push([a.title,a.published?"Belum terhubung ke program":"Belum terbit",hpAb("Buka",buka(a)),buka(a)]));
