@@ -74,18 +74,19 @@
     if(program) writable(unit,db.programs.find(p=>p.id===program));
     a.kind=kind;a.program=kind==="report"?program:"";a.published=true;return a;
   };
-  const addProgram=(db,unit,id,name,goal,defs,activityType="")=>{
+  const addProgram=(db,unit,id,name,goal,defs,activityType="",pinnedFields=[])=>{
     if(!units.includes(unit)) throw new Error("Peran ini hanya dapat membaca.");
     const title=text(name,110);if(!title) throw new Error("Isi nama program.");
     if(db.programs.some(p=>p.unit===unit&&normalize(p.name)===normalize(title))) throw new Error("Nama program ini sudah ada di unit. Pilih program yang terdaftar.");
     const KJ=getKJ(), actType=text(activityType,30);
     if(actType&&KJ&&!KJ.adalahJenis(actType)) throw new Error("Jenis kegiatan program tidak valid.");
+    const pinned=Array.isArray(pinnedFields)?[...new Set(pinnedFields.map(x=>String(x||"").trim()).filter(Boolean))]:[];
     const indicators=defs.map((i,n)=>{
       if(!text(i.name)||!text(i.measure)||!Object.hasOwn(methods,i.method)) throw new Error("Isi nama, metode, dan satuan setiap indikator.");
       return {id:id+"-i"+n,name:text(i.name,90),measure:text(i.measure,40),method:i.method,definition:text(i.definition,350)};
     });
     if(new Set(indicators.map(i=>normalize(i.name))).size!==indicators.length) throw new Error("Nama indikator tidak boleh sama.");
-    const p={id,unit,name:title,goal:text(goal,500),activityType:actType,indicators};db.programs.push(p);return p;
+    const p={id,unit,name:title,goal:text(goal,500),activityType:actType,pinnedFields:pinned,indicators};db.programs.push(p);return p;
   };
   const recordResult=(db,unit,a,status,actual,values,extra={})=>{
     writable(unit,a);
@@ -119,10 +120,25 @@
     if(status==="done"&&(actType==="kunjungan"||adaEksternal===true)&&peserta.length<1){
       throw new Error("Minimal 1 peserta eksternal (nama lengkap dan instansi) wajib diisi sebelum kegiatan ditandai Terlaksana.");
     }
+    let extras;
+    if(ex.extras===undefined){
+      extras=a.extras&&typeof a.extras==="object"&&!Array.isArray(a.extras)?{...a.extras}:{};
+    }else if(ex.extras&&typeof ex.extras==="object"&&!Array.isArray(ex.extras)){
+      extras={};
+      Object.entries(ex.extras).forEach(([k,v])=>{
+        const fid=String(k||"").trim();if(!fid) return;
+        if(v===null||v===undefined) return;
+        if(typeof v==="number"){if(Number.isFinite(v)&&v>=0) extras[fid]=v; return;}
+        const s=String(v).trim();
+        if(s!=="") extras[fid]=s.slice(0,500);
+      });
+    }else{
+      extras={};
+    }
     const results={};
     if(status==="done") p.indicators.filter(i=>i.method==="SUM").forEach(i=>{results[i.id]=numeric(values[i.id]);});
     a.status=status;a.actual=status==="done"?actual:"";a.results=results;
-    a.kendala=kendala;a.tindakLanjut=tindakLanjut;a.fakultas=fakultas;a.adaEksternal=adaEksternal;a.peserta=peserta;
+    a.kendala=kendala;a.tindakLanjut=tindakLanjut;a.fakultas=fakultas;a.adaEksternal=adaEksternal;a.peserta=peserta;a.extras=extras;
     return a;
   };
   const saveReport=(db,unit,p,month,raw,notes)=>{

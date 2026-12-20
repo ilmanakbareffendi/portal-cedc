@@ -2,6 +2,16 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.9.0] - 2026-12-20
+### Added
+- Tahap 3 Pustaka Isian Siap Pilih, Rekomendasi Bertingkat, Usulan Isian Baru, dan Isian Khusus per Program (to-do 42, selaras server `24.5.0`):
+  - **Lapor kegiatan**: tombol **+ Tambah isian** membuka pemilih pustaka 3 tingkat rekomendasi (*Dipakai di program ini*, *Sering dipakai di kegiatan sejenis*, *Isian lain di pustaka*) dengan kotak cari seketika tanpa kehilangan fokus; tipe angka, pilihan, dan teks; isian khusus program muncul otomatis dengan label **Khusus program**, dan isian diarsipkan tetap tampil hanya baca bila sudah terisi di kegiatan lama.
+  - **Usulkan isian baru**: formulir usulan di bagian bawah pemilih pustaka mengirim usulan PIC ke Admin CEDC untuk ditinjau terlebih dahulu (tidak langsung membuat kolom bebas).
+  - **Program baru & Ubah program**: Admin CEDC dapat menetapkan daftar **Isian khusus program (opsional)**; PIC unit tetap melihat isian khusus tersebut secara hanya baca tanpa bisa mengubahnya.
+  - **Kelola pustaka isian** (khusus Admin CEDC di halaman **Laporan**, termasuk saat membuka unit `CEDC`): tab **Usulan masuk** (sunting lalu **Setujui & masukkan ke pustaka** atau **Tolak** dengan catatan wajib) dan tab **Pustaka aktif** (tambah isian langsung, **Arsipkan**, atau **Aktifkan lagi**).
+### Security
+- Nilai isian tambahan bertanda privat (`is_private: true`) hanya tampil di **Detail kegiatan** untuk PIC unit pemilik, Admin, atau Analis.
+
 ## [2.8.0] - 2026-12-20
 ### Added
 - Tahap 2 Lapor Kegiatan, Peserta Eksternal, Fakultas Sasaran, dan Indikator Unik Otomatis (to-do 41, selaras server `24.4.0`):
