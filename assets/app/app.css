@@ -928,6 +928,41 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
 .heks-stat small{display:block;font-size:12px;color:var(--onv);margin-top:2px}
 .heks-drive{width:100%;min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#fff;border:1px solid var(--olv);color:var(--p);text-decoration:none;font-size:13.5px;font-weight:600;border-radius:12px;padding:8px 12px;box-sizing:border-box}
 .heks-drive:hover{background:var(--low);border-color:var(--p)}
+/* Tahap 6: AI dalam laporan (header Tanya di Lengkapi, catatan/pengingat form Lapor, ringkasan eksekutif PDF) */
+.hleng-top{display:flex;align-items:center;gap:10px;padding-top:6px;min-width:0}
+.hleng-top .hbk{min-width:0;padding:8px 0}
+.hleng-top .sp{flex:1}
+.hleng-top .htny{flex:none}
+.hp-ai-note,.hp-ai-remind{background:#fff;border:1px solid var(--pc);color:var(--on);font-size:13px;line-height:1.45;margin:10px 0 4px}
+.hp-ai-note svg.i,.hp-ai-remind svg.i{color:var(--p);flex:none;width:16px;height:16px;margin-top:2px}
+.hp-ai-remind{border-color:rgba(146,64,14,.28);background:#fff}
+.hp-ai-remind svg.i{color:var(--wt)}
+.heks-ai-box{background:#fff;border:1px solid var(--olv);border-radius:18px;padding:14px 16px;margin:0 0 12px;display:grid;gap:10px;min-width:0;box-sizing:border-box}
+.heks-ai-box:focus-within{border-color:var(--p)}
+.heks-ai-box.is-dim{background:#fff;border-color:var(--hi);opacity:.82}
+.heks-ai-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;min-width:0}
+.heks-ai-title{flex:1 1 200px;min-width:0}
+.heks-ai-title b{display:block;font-size:14.5px;font-weight:600;color:var(--on);line-height:1.3}
+.heks-ai-title small{display:block;font-size:12.5px;line-height:1.4;color:var(--onv);margin-top:2px}
+.heks-ai-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--pc);color:var(--p);border:1px solid rgba(90,45,130,.18);border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;white-space:nowrap;flex:none;cursor:pointer;min-height:38px}
+.heks-ai-btn svg.i{width:16px;height:16px;flex:none}
+.heks-ai-btn:hover:not(:disabled){border-color:var(--p);filter:brightness(.97)}
+.heks-ai-btn:disabled{opacity:.55;cursor:not-allowed}
+.heks-ai-ta{width:100%;box-sizing:border-box;background:#fff;color:var(--on);border:1px solid var(--olv);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.45;resize:vertical;min-height:92px;max-height:240px;font-family:inherit}
+.heks-ai-ta::placeholder{color:var(--ol)}
+.heks-ai-ta:focus{border:2px solid var(--p);padding:9px 11px;outline:0}
+.heks-ai-ta:disabled{background:var(--low);color:var(--onv);cursor:not-allowed}
+.heks-ai-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-height:20px}
+.heks-ai-badge{font-size:11.5px;font-weight:600;padding:2px 9px;background:var(--pc);border-color:var(--pc);color:var(--p)}
+.heks-ai-badge.cad{background:var(--wtc);border-color:var(--wtc);color:var(--wt)}
+.heks-ai-count{margin-left:auto;font-size:12px;color:var(--ol);font-variant-numeric:tabular-nums}
+.heks-ai-cat,.heks-ai-note,.heks-ai-err{margin:0;font-size:12.5px;line-height:1.4;overflow-wrap:anywhere}
+.heks-ai-cat{color:var(--onv)}
+.heks-ai-note{color:var(--ol)}
+.heks-ai-err{color:#8C1D18;background:#FCEBEC;border-radius:10px;padding:7px 10px}
+@media (max-width:480px){
+  .heks-ai-btn{width:100%}
+}
 
 /* Versi web (900 px ke atas) di atas kerangka HP. (c) CEDC UNPRI.
    Rujukan wajib: "Rujukan visual web portal CEDC" revisi 1 dan 2 (7 Des 2026). */

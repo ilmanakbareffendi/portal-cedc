@@ -2,6 +2,15 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.12.0] - 2026-12-21
+### Added
+- Tahap 6 AI dalam laporan (to-do 45, selaras server `24.8.0`):
+  - **Tanya CEDC kontekstual**: tombol **Tanya CEDC** hadir di header **Lengkapi laporan**, chip contoh pertanyaan menyesuaikan layar aktif (`lapor`, `lengkapi`, `ekspor`, `program`, `det`, `laporan`), serta panggilan `botTanya` dan `botSuara` mengirim metadata konteks layar aman (`layar`, `unit`, `bulan`, `programId`, `programNama`, `kegiatanRef`, `kegiatanJudul`).
+  - **Prefill Lapor kegiatan & Program baru dari AI**: `lapor_kegiatan` mengisi otomatis fakultas sasaran (9 kode resmi UNPRI), isian tambahan aktif non-privat dari pustaka, dan pengingat manual apabila pengguna menyebut peserta eksternal (`adaEksternal`). `field_id` tak dikenal atau privat dibuang dengan catatan ramah yang mengarahkan ke **Usulkan isian baru**. `siapkan_program` meneruskan jenis kegiatan bawaan (`activityType`).
+  - **Ringkasan eksekutif PDF berbantuan AI**: panel/lembar **Unduh laporan bulanan** memuat blok putih **Ringkasan eksekutif PDF (opsional)** dengan tombol **Buat draf dengan AI**, area teks yang dapat disunting PIC (maks 1200 karakter, reset otomatis saat unit atau bulan berganti), badge status (AI atau otomatis cadangan), dan pengiriman `ringkasanEksekutif` khusus ke PDF.
+### Security
+- Tidak ada data pribadi atau privat yang dikirim ke Gemini (peserta eksternal, kendala, tindak lanjut, catatan bebas, tautan Drive, maupun isian pustaka privat). AI hanya membuka draf formulir dan tidak pernah menyimpan otomatis; ringkasan eksekutif hanya masuk ke PDF dan tidak masuk ke Excel `.xlsx`.
+
 ## [2.11.0] - 2026-12-20
 ### Added
 - Tahap 5 Ekspor PDF dan Excel dari halaman Laporan (to-do 44, selaras server `24.7.0`):
