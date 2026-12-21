@@ -2,6 +2,19 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.14.0] - 2026-12-21
+### Changed
+- **AI Auto-Fill formulir konsisten di semua jalur AI (Aturan Global Terbatas A)** (selaras server `24.10.0`):
+  - **Tanya CEDC** dan asisten suara kini selaras mengizinkan dikte/pengisian peserta eksternal (`nama`, `instansi`, `jabatan` tanpa nomor HP, email, atau tautan pribadi) serta menerima isian parsial dan variasi kata kunci mitra/instansi yang wajar.
+  - Konteks kegiatan atau program yang sedang dibuka (`kegiatanRef`, `programId`) disuntik otomatis di semua jalur AI (suara melayang, suara chat, dan tanya ketik), serta tombol **Tanya CEDC** di bilah atas web tetap mempertahankan formulir `Lapor kegiatan` atau `Detail kegiatan` yang terbuka untuk digabungkan.
+  - Satu pintu penggabungan in-place (`tnyTerapkanAtauBuka`): saat AI mengisi ulang formulir yang sedang dibuka, foto/bukti yang sudah diunggah dan isian manual PIC tetap terjaga tanpa menumpuk formulir baru dan tetap tanpa simpan otomatis.
+- **Percepatan unggah foto & penulisan server (Aturan Global Terbatas C)**:
+  - Pemuatan gambar memakai `URL.createObjectURL` dengan pembersihan memori otomatis, foto diperkecil hingga maksimal `1280` px JPEG (`0.74`, turun ke `0.62` bila di atas 280 KB) dengan thumbnail dibuat dari kanvas kecil, serta gambar pada `notulen`/`dokumen` ikut dikompres hingga `1600` px JPEG (`0.78`) sebelum cek batas 10 MB.
+  - Didukung caching ID folder Google Drive dan fast append-only di server `24.10.0` tanpa mengubah skema data, kontrak dasbor, maupun privasi.
+- **Indikator & animasi loading menyeluruh (Aturan Global Terbatas B)**:
+  - Seluruh tombol aksi simpan, terbitkan, lapor, batalkan, setujui/tolak usulan, pustaka isian, ekspor PDF/Excel, dan jadwal program kini menampilkan spinner `.hp-spin` dan pesan status tunggu jelas serta selalu pulih kembali di `finally`.
+  - Kartu unggah bukti menampilkan kotak status tahap proses (`Mengompres foto...`, `Mengunggah ke Google Drive...`, `Menghapus bukti...`) lengkap dengan bar progres animasi, mendukung `prefers-reduced-motion`, serta menjaga tata letak tetap rapi di HP `390 px` dan Web `1440 px`.
+
 ## [2.13.0] - 2026-12-21
 ### Added
 - **Tempel daftar peserta bebas dari WhatsApp berbantuan AI (`uraiPesertaAi`)** (selaras server `24.9.0`):

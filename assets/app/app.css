@@ -546,6 +546,14 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
 @keyframes hpr{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.hp button,.hp a,.hev,.hp-sheet{transition:none}.hp-full{animation:none}}
 .hrowl{display:flex;gap:20px;flex-wrap:wrap;align-items:center}
+@keyframes hpSpin{to{transform:rotate(360deg)}}
+.hp-spin{width:15px;height:15px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;display:inline-block;flex:none;animation:hpSpin .75s linear infinite}
+.hab .hp-spin,.jl .hp-spin{width:13px;height:13px}
+.hbig .hp-spin{width:17px;height:17px}
+.is-busy{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:progress}
+.hbig.is-busy{display:flex;width:100%;opacity:.85}
+.hab.is-busy,.heks-act.is-busy,.heks-ai-btn.is-busy,.btn.is-busy{opacity:.85}
+@media (prefers-reduced-motion: reduce){.hp-spin{animation:none;border-top-color:currentColor;opacity:.75}}
 
 /* Versi HP: layar Hari ini, Perlu tindakan, Agenda, Laporan. (c) CEDC UNPRI. */
 /* Hari ini */
@@ -861,7 +869,15 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
   .hpust-grid{grid-template-columns:1.3fr 180px 1.2fr}
 }
 /* Tahap 4: bukti kegiatan di Google Drive, daftar wajib, galeri thumbnail, dan pengingat 3 hari */
-.hp-bukti-card{background:#fff;border:1px solid var(--olv);border-radius:16px;padding:12px 14px;margin:12px 0;display:grid;gap:10px;min-width:0;color:var(--on)}
+.hp-bukti-card{background:#fff;border:1px solid var(--olv);border-radius:16px;padding:12px 14px;margin:12px 0;display:grid;gap:10px;min-width:0;color:var(--on);transition:border-color .15s var(--ease),background-color .15s var(--ease)}
+.hp-bukti-card.is-busy{border-color:var(--p);background:#FCFAFF}
+.hp-bukti-busy{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--low);border:1px solid var(--hi);border-radius:12px;padding:9px 11px;font-size:13px;font-weight:500;color:var(--p)}
+.hp-bukti-busy[hidden]{display:none}
+.hp-bukti-busy-tx{flex:1;min-width:0;overflow-wrap:anywhere}
+.hp-bukti-bar{flex-basis:100%;height:4px;border-radius:999px;background:var(--pc);overflow:hidden}
+.hp-bukti-bar i{display:block;width:40%;height:100%;border-radius:999px;background:var(--p);animation:hpIndet 1.15s ease-in-out infinite}
+@keyframes hpIndet{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+@media (prefers-reduced-motion: reduce){.hp-bukti-bar i{animation:none;width:100%;opacity:.45}}
 .hp-bukti-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .hp-bukti-head>b{font-size:14.5px;font-weight:600;color:var(--on);margin-right:auto}
 .hp-bukti-kurang{background:var(--wtc);border-color:var(--wtc);color:var(--wt);font-size:12px;padding:2px 10px}
@@ -918,6 +934,7 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
 .heks-act.heks-act-xlsx{background:#fff;color:var(--p);border:1.5px solid var(--p)}
 .heks-act.heks-act-xlsx:hover:not(:disabled){background:var(--pc)}
 .heks-act:disabled{opacity:.55;cursor:not-allowed}
+.heks-act.is-busy{opacity:.85;cursor:progress}
 .heks-guide{margin:-4px 0 0;font-size:12.5px;line-height:1.35;color:var(--wt)}
 .heks-res{background:#fff;border:1.5px solid var(--okc);border-radius:18px;padding:14px 16px;margin-top:14px;display:grid;gap:10px;min-width:0}
 .heks-res-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -971,6 +988,7 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
 .heks-ai-btn svg.i{width:16px;height:16px;flex:none}
 .heks-ai-btn:hover:not(:disabled){border-color:var(--p);filter:brightness(.97)}
 .heks-ai-btn:disabled{opacity:.55;cursor:not-allowed}
+.heks-ai-btn.is-busy{opacity:.85;cursor:progress}
 .heks-ai-ta{width:100%;box-sizing:border-box;background:#fff;color:var(--on);border:1px solid var(--olv);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.45;resize:vertical;min-height:92px;max-height:240px;font-family:inherit}
 .heks-ai-ta::placeholder{color:var(--ol)}
 .heks-ai-ta:focus{border:2px solid var(--p);padding:9px 11px;outline:0}
