@@ -5116,7 +5116,13 @@ async function hpClick(t,e){
   if(d.hclose!==undefined){if(hs.s==="tindakan"&&hs.st.length===1)hpTindOff=true;hpBack(1);return;}
   if(d.hgo){const p={s:d.hgo};if(d.hv)p.v=d.hv;if(d.hgo==="agenda"&&d.hv)p.d=today();if(d.hd){p.d=d.hd;p.v="hari";}if(d.hm)p.m=d.hm;hpGo(p);hpMain.scrollTop=0;return;}
   if(d.hopenA){hpOpen("detail",{id:d.hopenA});return;}
-  if(d.hlapor){hpOpen("lapor",{id:d.hlapor});return;}
+  if(d.hlapor){
+    if(top?.o==="detail"&&hs.st.length>=2&&hs.st[hs.st.length-2]?.o==="lengkapi"){
+      hs={...hs,st:[...hs.st.slice(0,-1),{o:"lapor",id:d.hlapor}]};
+      hpReplace();hpRender();return;
+    }
+    hpOpen("lapor",{id:d.hlapor});return;
+  }
   if(d.hprog){hpOpen("lengkapi",{id:d.hprog,m:d.hmo||hs.m});return;}
   if(d.hday){hs={...hs,d:d.hday,v:hs.v==="bulan"?"hari":hs.v};hpReplace();hpLastS="";hpRender();return;}
   if(d.hdayV){hs={...hs,d:d.hdayV,v:"hari"};hpPush();hpLastS="";hpRender();return;}
@@ -6155,6 +6161,7 @@ function tnyStatusSync(){
 }
 // Mode suara melayang (ambient): pop-up orb suara di bagian bawah layar tanpa jendela chat & tanpa transkrip teks.
 const TNY_AMB_STATUS={izin:"Meminta izin mikrofon...",token:"Menyiapkan suara...",sambung:"Menyambung...",dengar:"Silakan bicara...",bicara:"Tanya CEDC menjawab...",diterapkan:"Terisi · lanjut bicara"};
+const TNY_KBD_SVG='<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 15h8"/></svg>';
 function hpAmbEl(){
   let el=document.getElementById("hpAmbOrb");
   if(!el){
@@ -6164,10 +6171,11 @@ function hpAmbEl(){
     el.hidden=true;
     el.setAttribute("role","dialog");
     el.setAttribute("aria-label","Asisten suara AI");
-    el.innerHTML='<div class="hamb-card" data-hamb-card>'+
-      '<div class="hamb-orb" data-hamb-orb aria-hidden="true"><span class="hamb-ring"></span><span class="hamb-core">'+J.tanya+'</span><span class="hamb-waves"><i></i><i></i><i></i><i></i></span></div>'+
+    el.innerHTML='<div class="hamb-card" data-hamb-card data-hamb-orb>'+
+      '<div class="hamb-glow" aria-hidden="true"><span class="hamb-wave w1"></span><span class="hamb-wave w2"></span></div>'+
+      '<button type="button" class="hamb-k" data-hamb-ketik aria-label="Beralih ke ketik" title="Beralih ke ketik">'+TNY_KBD_SVG+'</button>'+
       '<div class="hamb-bd"><b class="hamb-st" data-hamb-st></b><small class="hamb-sub" data-hamb-sub></small></div>'+
-      '<div class="hamb-acts"><button type="button" class="hamb-k" data-hamb-ketik title="Beralih ke ketik">Ketik</button><button type="button" class="hamb-stop" data-hamb-stop>Selesai</button></div>'+
+      '<button type="button" class="hamb-stop" data-hamb-stop>Selesai</button>'+
       '</div>';
     document.body.appendChild(el);
   }
@@ -6333,6 +6341,9 @@ function tnyPesan(d){
         // Dari layar Detail kegiatan: bila AI memanggil lapor_kegiatan, langsung buka formulir Lapor terisi sambil menjaga orb suara tetap aktif!
         if(h.jenis==="lapor"&&hpTop()?.o==="detail"&&TNY_LANJUT.lapor){
           sua.targetLayar="lapor";
+          if(hs.st.length>=2&&hs.st[hs.st.length-2]?.o==="lengkapi"){
+            hs={...hs,st:hs.st.slice(0,-1)};hpReplace();
+          }
           TNY_LANJUT.lapor(h.draf,c);
           langsungOk=true;
           return {id:f.id,name:f.name,response:{output:"Formulir Lapor kegiatan sudah langsung terbuka terisi rekomendasi di layar PIC (belum disimpan). Konfirmasi singkat dan tanyakan 1 hal yang masih kurang (termasuk saran bukti pendukung) bila ada."}};

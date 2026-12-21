@@ -8,8 +8,9 @@ Format mengikuti Keep a Changelog; versi mengikuti SemVer.
   - AI kini dapat langsung mengisi seluruh kolom pada **Lapor kegiatan**, termasuk daftar **Peserta eksternal** (nama, instansi, jabatan; nomor HP dan email tetap disaring otomatis), **Kendala (opsional)**, dan **Tindak lanjut (opsional)** selain status, tanggal, angka hasil, fakultas, dan isian tambahan, lengkap dengan sorotan **Rekomendasi AI** (tetap tanpa simpan otomatis).
   - Tombol tunggal AI yang bersih tanpa tombol Ketik terpisah di **Lapor kegiatan**, **Lengkapi laporan**, dan **Detail kegiatan** (semuanya memakai pop-up orb suara melayang yang sama, dengan opsi beralih ke ketik di dalam orb; dari **Detail kegiatan**, AI langsung membuka dan mengisi formulir **Lapor kegiatan** sambil menjaga sesi suara tetap aktif).
 ### Changed
+- **Desain Elegan 2 (Quiet Velvet Glass Dock)**: kapsul kaca buram gelap ramping (`max 348 px`) dengan nuansa glass juga pada tombol **Selesai** dan tombol bulat **Ketik**, disertai gelombang cahaya gradien ungu yang mengalir dinamis di tepi bawah mengikuti suara secara real-time.
+- **Navigasi kembali langsung ke halaman Program**: saat membuka **Lapor kegiatan** dari kegiatan terkait di dalam halaman **Program** (**Lengkapi laporan**), satu kali tutup/kembali/simpan langsung membawa pengguna kembali ke halaman **Program** tanpa melewati **Detail kegiatan** dua kali.
 - **Animasi geser & turun kartu lembar bawah HP bergaya fluid iOS (`11_gerak.js`, `01_hp_dasar.css`)**: memakai kurva pegas `cubic-bezier(.32, .72, 0, 1)`, akselerasi GPU `translate3d`, transisi mulus saat jari dilepas tanpa patah, dan durasi tutup yang mengikuti kecepatan geser jari.
-- Label status orb suara melayang dipersingkat (`Terisi · lanjut bicara`) agar tampil utuh tanpa terpotong di layar HP 390 px.
 
 ## [2.12.1] - 2026-12-21
 ### Added
