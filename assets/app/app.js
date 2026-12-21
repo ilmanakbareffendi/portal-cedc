@@ -3678,9 +3678,29 @@ function hpRender(){
   else if(live&&!sess)hpMain.innerHTML='<section class="hpg"><div class="htop">'+hpLogo()+'</div>'+skel(5)+'</section>';
   else hpMain.innerHTML=({hari:hpHari,agenda:hpAgenda,laporan:hpW()?hpLaporanW:hpLaporan,tindakan:hpTindakan})[hs.s]();
   hpMain.scrollTop=keep;if(hs.s==="agenda"&&!keep)hpGridScroll();
+  if(hs.s==="laporan"){const mon=$("#hpMon",hpMain),mb=mon&&$('[aria-pressed="true"]',mon);if(mon&&mb)mon.scrollLeft=Math.max(0,mb.offsetLeft-(mon.clientWidth-mb.offsetWidth)/2);}
   $("#hpFab").hidden=!owned()||!["hari","agenda"].includes(hs.s)||denied!=="";
   hpDrawer();hpTanyaBar();
-  hpOverlay();hpTindAuto();hpScreenIn();
+  hpOverlay();hpTindAuto();hpScreenIn();hpSyncBarUpdate();
+}
+let hpSegarAktif=false;
+function hpSyncBarUpdate(paksa){
+  if(typeof paksa==="boolean")hpSegarAktif=paksa;
+  if(!hpRoot)return;
+  let bar=$("#hpSyncBar",hpRoot);
+  if(!bar){
+    bar=document.createElement("div");
+    bar.id="hpSyncBar";
+    bar.className="hp-sync-bar";
+    bar.setAttribute("role","status");
+    bar.setAttribute("aria-live","polite");
+    bar.hidden=true;
+    bar.innerHTML='<span class="hp-spin" aria-hidden="true"></span><span>Menyegarkan data terbaru dari server...</span>';
+    if(hpMain&&hpMain.parentNode===hpRoot)hpRoot.insertBefore(bar,hpMain);
+    else hpRoot.prepend(bar);
+  }
+  const syncing=!!(live&&(basi||hpSegarAktif)&&!denied);
+  bar.hidden=!syncing;
 }
 const hpLogo=()=>'<img class="hlogo" src="'+$(".brand img").src+'" alt="UNPRI" width="34" height="29">';
 // Lapis yang tampil: puncak tumpukan. Di web, panel kanan yang dibuka dari halaman penuh Lengkapi laporan
@@ -4123,16 +4143,30 @@ function hpIndCard(i,r,can,idx=0){
 function hpLengkapi(top){
   const p=prg(top.id),mo=top.m||hs.m;if(!p)return null;
   const x=hpProgStat(p,mo),can=owned()&&p.unit===unit,from=hs.s==="tindakan"?"Perlu tindakan":"Laporan";
+  if(can&&typeof hpDrafLaporanTerapkan==="function")hpDrafLaporanTerapkan(top,p,mo,x.r);
+  const repDraft=can&&top._repDraft?.inputs?top._repDraft.inputs:null;
+  const CI=globalThis.CEDC_INDIKATOR;
+  const rEff=repDraft?{...(x.r||{}),notes:repDraft.notes!==undefined?String(repDraft.notes):x.r?.notes,values:{...(x.r?.values||{})}}:x.r;
+  const rsEff=repDraft?x.rs.map(i=>{
+    const out={...i},id=i.id||i.indicator_id||"";
+    const isAuto=!!(CI?.otomatis?CI.otomatis(i.method,id):(i.method==="COUNT"||i.method==="SUM"))||!!(CI?.otomatisUnik?.(id));
+    if(repDraft["target-"+i.id]!==undefined)out.target=repDraft["target-"+i.id]===""?null:repDraft["target-"+i.id];
+    if(repDraft["actual-"+i.id]!==undefined&&!isAuto&&i.method!=="STAGE")out.actual=repDraft["actual-"+i.id]===""?null:repDraft["actual-"+i.id];
+    if(repDraft["stage-"+i.id]!==undefined&&i.method==="STAGE")out.stage=String(repDraft["stage-"+i.id]);
+    if(repDraft["zero-"+i.id]!==undefined)rEff.values[i.id]={...(rEff.values[i.id]||{}),noActivity:!!repDraft["zero-"+i.id]};
+    return out;
+  }):x.rs;
   const aiBar=typeof hpAiFormBar==="function"?hpAiFormBar("lengkapi",{can}):hpTanyaBtn();
   let b='<div class="hleng-top"><button type="button" class="hbk" data-hclose>'+J.back+'<span>'+from+'</span></button>'+(aiBar?'<span class="sp"></span>'+aiBar:"")+'</div><div><div class="hmeta"><span class="hlab">'+(x.k.done?"Lengkap":x.k.filled?"Sebagian":"Belum diisi")+'</span>'+esc(p.unit)+' · '+fMonth(mo)+'</div><h1 class="h1 s">'+esc(p.name)+'</h1>';
   if(p.goal)b+='<p class="hsub">'+esc(p.goal)+'</p>';
   const jInfo=jadwalInfo(p,mo,can),ubahIndBtn=can?'<button type="button" class="jl" data-hact="program-ubah" data-id="'+esc(p.id)+'">Ubah indikator</button>':"";
   b+=ubahIndBtn?(jInfo.includes("data-jubah=")?jInfo.replace(/(<button[^>]*data-jubah="[^"]*"[^>]*>Ubah jadwal<\/button>)/,"$1"+ubahIndBtn):jInfo.replace(/<\/div>$/,ubahIndBtn+"</div>")):jInfo;
-  b+='<div class="lin"><i style="width:'+(x.k.n?x.k.filled/x.k.n*100:x.r?100:0)+'%"></i></div><p class="hhint m0" id="hpFill">'+x.k.filled+' dari '+x.k.n+' indikator terisi'+(x.r?"":", belum disimpan")+'</p>';
+  b+='<div class="lin"><i style="width:'+(x.k.n?x.k.filled/x.k.n*100:x.r?100:0)+'%"></i></div><p class="hhint m0" id="hpFill">'+x.k.filled+' dari '+x.k.n+' indikator terisi'+(x.r&&!repDraft?"":", belum disimpan")+'</p>';
   b+='<div class="hleg">'+hpDot("","sd ok")+'≥ 100%'+hpDot("","sd wt")+'60-99%'+hpDot("","sd lt")+'< 60%'+hpDot("","sd none")+'belum diisi</div>';
   b+='<div class="hbox hp-ai-banner" id="hpRepAiBanner" role="status"'+(top.aiBanner?"":" hidden")+'>'+J.tanya+'<span>'+esc(top.aiBanner||"")+'</span></div>';
-  b+='<form id="hpRep" data-hform="laporan" data-id="'+esc(p.id)+'" data-mo="'+mo+'">'+(x.rs.length?x.rs.map((i,idx)=>hpIndCard(i,x.r,can,idx)).join(""):'<p class="hhint">Program ini belum memiliki indikator. Laporan tetap bisa disimpan.</p>');
-  if(can)b+='<div class="hlbl">Catatan bulan ini (opsional)</div><textarea class="hta" name="notes" maxlength="1000" rows="3" placeholder="Tulis catatan singkat">'+esc(x.r?.notes)+'</textarea><p class="hhint">'+J.info+'Realisasi dari kegiatan mengikuti tanggal pelaksanaan (WIB). Kosong berarti belum diketahui, bukan nol.</p>';
+  if(can&&typeof hpDrafBannerHtml==="function")b+=hpDrafBannerHtml("laporan",top);
+  b+='<form id="hpRep" data-hform="laporan" data-id="'+esc(p.id)+'" data-mo="'+mo+'">'+(rsEff.length?rsEff.map((i,idx)=>hpIndCard(i,rEff,can,idx)).join(""):'<p class="hhint">Program ini belum memiliki indikator. Laporan tetap bisa disimpan.</p>');
+  if(can)b+='<div class="hlbl">Catatan bulan ini (opsional)</div><textarea class="hta" name="notes" maxlength="1000" rows="3" placeholder="Tulis catatan singkat">'+esc(rEff?.notes)+'</textarea><p class="hhint">'+J.info+'Realisasi dari kegiatan mengikuti tanggal pelaksanaan (WIB). Kosong berarti belum diketahui, bukan nol.</p>';
   else if(x.r?.notes)b+='<p class="hhint">Catatan: '+esc(x.r.notes)+'</p>';
   b+='</form>';
   const linked=db.activities.filter(a=>a.program===p.id&&a.published&&(a.day.slice(0,7)===mo||(a.actual||"").slice(0,7)===mo));
@@ -4149,11 +4183,19 @@ function hpRepSync(form){
     $(".h .hdot",c).className="hdot sd "+HPL.dotCls(pc);
   });
   const f=$("#hpFill");if(f&&!/belum disimpan/.test(f.textContent))f.textContent+=", belum disimpan";
+  if(typeof hpDrafLaporanJadwal==="function")hpDrafLaporanJadwal(form);
 }
 async function hpSaveReport(form,button){
   const p=prg(form.dataset.id),mo=form.dataset.mo,d=new FormData(form);
   const raw=Object.fromEntries(p.indicators.map(i=>[i.id,{target:d.get("target-"+i.id),actual:d.get("actual-"+i.id),stage:d.get("stage-"+i.id),noActivity:d.has("zero-"+i.id)}]));
   await saveReport(p,raw,d.get("notes"),button,mo);
+  if(typeof hpDrafHapus==="function")hpDrafHapus("laporan",form.dataset.id+"@"+form.dataset.mo);
+  const curTop=typeof hpTop==="function"?hpTop():null;
+  if(curTop&&curTop.o==="lengkapi"&&curTop.id===form.dataset.id){
+    const hadDraft=!!(curTop.drafPulih||curTop._repDraft);
+    curTop.drafPulih=false;delete curTop.drafWaktu;delete curTop._repDraft;
+    if(hadDraft&&typeof hpOverlay==="function")hpOverlay();
+  }
 }
 function hpPustakaSync(top){
   const root=$("#hpPustaka");if(!root||!top)return;
@@ -4720,14 +4762,14 @@ async function hpKompresGambar(file,opts={}){
   let thumbData="";
   if(opts.withThumb!==false){
     const maxThumb=BUK?.MAX_THUMB_CHARS||45000;
-    const tScale=Math.min(1,240/Math.max(cw,ch));
+    const tScale=Math.min(1,180/Math.max(cw,ch));
     let tw=Math.max(1,Math.round(cw*tScale)),th=Math.max(1,Math.round(ch*tScale));
     const tc=document.createElement("canvas");tc.width=tw;tc.height=th;
     const tctx=tc.getContext("2d");
     if(tctx){
       tctx.fillStyle="#ffffff";tctx.fillRect(0,0,tw,th);
       tctx.drawImage(c,0,0,tw,th);
-      thumbData=tc.toDataURL("image/jpeg",0.72);
+      thumbData=tc.toDataURL("image/jpeg",0.60);
       if(thumbData.length>maxThumb)thumbData=tc.toDataURL("image/jpeg",0.5);
       if(thumbData.length>maxThumb){
         tw=Math.max(1,Math.round(tw*0.7));th=Math.max(1,Math.round(th*0.7));
@@ -4784,6 +4826,23 @@ async function hpBacaBerkas(file,category){
   const item={category:cat,fileName:String(file.name||cat).trim()||cat,mimeType:mime,sizeBytes,dataBase64,thumbData:""};
   return BUK?.validasiUnggah?BUK.validasiUnggah(item,{requireData:true}):item;
 }
+function hpTentukanKategoriBerkas(file,rawActType,existingList){
+  const mime=hpInferMime(file);
+  const ext=(String(file?.name||"").split(".").pop()||"").toLowerCase();
+  if(["image/jpeg","image/png","image/webp"].includes(mime)||["jpg","jpeg","png","webp"].includes(ext))return "foto";
+  if(mime==="text/plain"||ext==="txt")return "notulen";
+  const isPdfDoc=["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document"].includes(mime)||["pdf","doc","docx"].includes(ext);
+  if(isPdfDoc){
+    const BUK=globalThis.CEDC_BUKTI;
+    const act=String(rawActType||"").trim();
+    const aturan=BUK?.aturanWajib?BUK.aturanWajib(act):null;
+    const perluNotulen=aturan?aturan.wajib.some(w=>w.kategori==="notulen"):(act==="rapat"||act==="kunjungan");
+    const notulenCount=(Array.isArray(existingList)?existingList:[]).filter(x=>x&&x.status!=="deleted"&&String(x.category||x.kategori||"").trim()==="notulen").length;
+    if(perluNotulen&&notulenCount===0)return "notulen";
+    return "dokumen";
+  }
+  return "dokumen";
+}
 function hpBuktiCardHtml(a,rawActType,opts={}){
   const mode=opts.mode==="detail"?"detail":"lapor",canEdit=!!opts.canEdit;
   const BUK=globalThis.CEDC_BUKTI;
@@ -4816,17 +4875,20 @@ function hpBuktiCardHtml(a,rawActType,opts={}){
   const itemsHtml=list.length?list.map(b=>{
     const th=hpSafeThumbUrl(b.thumbData),url=hpSafeDriveUrl(b.driveUrl);
     const katLbl=BUK?.LABEL_KATEGORI?.[b.category]||b.category||"Bukti";
-    const badgeTxt=b.category==="foto"?"Foto":b.category==="notulen"?"Notulen":"Dok";
+    const ext=(String(b.fileName||"").split(".").pop()||"").toLowerCase();
+    const extTag=({pdf:"PDF",doc:"DOC",docx:"DOC",xls:"XLS",xlsx:"XLS",ppt:"PPT",pptx:"PPT",txt:"TXT"})[ext]||"";
+    const badgeTxt=extTag||(b.category==="foto"?"Foto":b.category==="notulen"?"Not":"Dok");
     const sizeTxt=Number(b.sizeBytes)>0?hpFormatBytes(Number(b.sizeBytes)):"";
-    return '<div class="hp-bukti-item" data-hbukti-id="'+esc(b.id||"")+'">'+(th?'<img class="hp-bukti-thumb" src="'+th+'" alt="'+esc(b.fileName||katLbl)+'">':'<span class="hp-bukti-badge">'+esc(badgeTxt)+'</span>')+'<span class="bd"><b>'+esc(b.fileName||katLbl)+'</b><small>'+esc(katLbl+(sizeTxt?" · "+sizeTxt:""))+'</small></span><span class="hp-bukti-item-acts">'+(url?'<a class="hab hp-bukti-open" href="'+esc(url)+'" target="_blank" rel="noopener">Buka</a>':"")+(canEdit&&b.id?'<button type="button" class="hlink m red hpes-rm" data-hbukti-rm="'+esc(b.id)+'">Hapus</button>':"")+'</span></div>';
+    return '<div class="hp-bukti-item" data-hbukti-id="'+esc(b.id||"")+'">'+(th?'<img class="hp-bukti-thumb" src="'+th+'" alt="'+esc(b.fileName||katLbl)+'">':'<span class="hp-bukti-badge">'+esc(badgeTxt)+'</span>')+'<span class="bd"><b title="'+esc(b.fileName||katLbl)+'">'+esc(b.fileName||katLbl)+'</b><small>'+esc(katLbl+(sizeTxt?" · "+sizeTxt:""))+'</small></span><span class="hp-bukti-item-acts">'+(url?'<a class="hab hp-bukti-open" href="'+esc(url)+'" target="_blank" rel="noopener">Buka</a>':"")+(canEdit&&b.id?'<button type="button" class="hlink m red hpes-rm" data-hbukti-rm="'+esc(b.id)+'">Hapus</button>':"")+'</span></div>';
   }).join(""):'<p class="hhint m0">Belum ada bukti yang diunggah.</p>';
   let acts="";
   if(canEdit){
-    acts='<div class="hp-bukti-actions"><button type="button" class="hab" data-hbukti-pick="foto">+ Unggah foto</button><button type="button" class="hab" data-hbukti-pick="notulen">+ Unggah notulen</button><button type="button" class="hab" data-hbukti-pick="dokumen">+ Unggah dokumen</button>'+
-      '<input type="file" data-hbukti-file="foto" accept="image/jpeg,image/png,image/webp" hidden>'+
-      '<input type="file" data-hbukti-file="notulen" accept=".pdf,.doc,.docx,.txt,image/jpeg,image/png,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" hidden>'+
-      '<input type="file" data-hbukti-file="dokumen" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,image/jpeg,image/png,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden></div>'+
-      '<div class="hp-bukti-busy" data-hbukti-busy role="status" aria-live="polite" hidden><span class="hp-spin" aria-hidden="true"></span><span class="hp-bukti-busy-tx" data-hbukti-busy-tx></span><span class="hp-bukti-bar" aria-hidden="true"><i></i></span></div>';
+    acts='<div class="hp-bukti-actions"><button type="button" class="hab hp-bukti-primary" data-hbukti-pick="campuran">+ Unggah berkas (bisa banyak)</button><button type="button" class="hab" data-hbukti-pick="foto">+ Unggah foto</button><button type="button" class="hab" data-hbukti-pick="notulen">+ Unggah notulen</button><button type="button" class="hab" data-hbukti-pick="dokumen">+ Unggah dokumen</button>'+
+      '<input type="file" data-hbukti-file="campuran" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,image/jpeg,image/png,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain" hidden>'+
+      '<input type="file" data-hbukti-file="foto" multiple accept="image/jpeg,image/png,image/webp" hidden>'+
+      '<input type="file" data-hbukti-file="notulen" multiple accept=".pdf,.doc,.docx,.txt,image/jpeg,image/png,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" hidden>'+
+      '<input type="file" data-hbukti-file="dokumen" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,image/jpeg,image/png,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden></div>'+
+      '<div class="hp-bukti-busy" data-hbukti-busy role="status" aria-live="polite" hidden><div class="hp-bukti-busy-row"><span class="hp-spin" aria-hidden="true"></span><div class="hp-bukti-busy-bd"><b data-hbukti-busy-tx></b><small data-hbukti-busy-sub></small></div><span class="hp-bukti-pct" data-hbukti-busy-pct hidden></span></div><div class="hp-bukti-bar"><i data-hbukti-busy-bar></i></div></div>';
   }
   return '<div class="hp-bukti-card" data-hbukti-card'+(mode==="detail"?" data-hdetail-bukti":"")+' data-hbukti-act="'+esc(a?.id||"")+'" data-hbukti-mode="'+mode+'">'+
     '<div class="hp-bukti-head"><b>Bukti kegiatan</b>'+badge+(folderUrl?'<a class="hab hp-bukti-folder" data-hbukti-folder href="'+esc(folderUrl)+'" target="_blank" rel="noopener">Buka folder Drive</a>':"")+'</div>'+
@@ -4901,6 +4963,7 @@ function hpLapor(top){
       const msgIgn="Isian "+ignoredExtras.join(", ")+" tidak dikenal atau bersifat privat sehingga diabaikan. Gunakan tombol Usulkan isian baru bila diperlukan.";
       top.botCatatan=top.botCatatan?(String(top.botCatatan)+" "+msgIgn):msgIgn;
     }
+    if(typeof hpDrafLaporTerapkan==="function")hpDrafLaporTerapkan(top,a);
   }
   if(!Array.isArray(top.fakultas))top.fakultas=[];
   if(!top.extras||typeof top.extras!=="object")top.extras={};
@@ -4921,6 +4984,7 @@ function hpLapor(top){
   let b='<div class="hctx">'+(a.status==="done"?'<span class="hck ok sm">'+J.ok+'</span>':hpDot("","rg big"))+'<span>'+esc(hpWhen(a))+(late>0?' · <em class="late">lewat '+late+' hari</em>':'')+'</span><button type="button" class="hib x" data-hclose aria-label="Tutup">'+J.x+'</button></div><h2 class="h2">'+esc(a.title)+'</h2><p class="hsub m0">Program: '+esc(p.name)+'</p><div class="hmeta mt4"><span class="hlab jenis">'+esc(jenisInfo.label)+'</span></div>';
   if(laporAiBar)b+=laporAiBar;
   if(top.aiBanner)b+='<div class="hbox hp-ai-banner" data-hbot-banner role="status">'+J.tanya+'<span>'+esc(String(top.aiBanner).replace(/[\u2013\u2014]/g,"-"))+'</span></div>';
+  if(typeof hpDrafBannerHtml==="function")b+=hpDrafBannerHtml("lapor",top);
   if(top.botCatatan)b+='<div class="hbox hp-ai-note" data-hbot-catatan role="status">'+J.info+'<span>'+esc(String(top.botCatatan).replace(/[\u2013\u2014]/g,"-"))+'</span></div>';
   b+='<form id="hpLap" data-hform="lapor" data-id="'+esc(a.id)+'"><input type="hidden" name="status" value="'+top.status+'"><div class="hlbl">Status pelaksanaan'+aiTag(aiRec?.status)+'</div><div class="seg2 three">'+Object.entries(statuses).sort((x,y)=>["done","scheduled","cancelled"].indexOf(x[0])-["done","scheduled","cancelled"].indexOf(y[0])).map(([k,l])=>'<button type="button" data-hstat="'+k+'" aria-pressed="'+(top.status===k)+'"'+(k==="done"?' class="okc"':'')+'>'+(top.status===k?J.ok:"")+l+'</button>').join("")+'</div>';
   const v=top.actual||a.actual||(a.day>today()?today():a.day);
@@ -5036,8 +5100,229 @@ async function hpSaveLapor(form){
     };
   }
   const a=m.recordResult(db,unit,{...original},status,d.get("actual"),Object.fromEntries(d),extra);
-  await persist("activity",a);Object.assign(original,a);save();tnyCatatKegiatan(original,a.status==="done"?"dilaporkan terlaksana":a.status==="cancelled"?"dicatat batal":"statusnya disimpan");
+  await persist("activity",a);if(typeof hpDrafHapus==="function")hpDrafHapus("lapor",a.id);Object.assign(original,a);save();tnyCatatKegiatan(original,a.status==="done"?"dilaporkan terlaksana":a.status==="cancelled"?"dicatat batal":"statusnya disimpan");
   hpBack(1);snack(a.status==="done"?"Hasil tersimpan. Status: Terlaksana.":a.status==="cancelled"?"Kegiatan dicatat dibatalkan.":"Status kegiatan tersimpan.");
+}
+
+// ===== hp/07b_draf.js
+// Versi HP: draf lokal otomatis (localStorage, TTL 7 hari, khusus akun aktif) untuk Lapor kegiatan dan Lengkapi laporan.
+// (c) CEDC UNPRI. Aman di mode privat atau saat penyimpanan penuh.
+const HP_DRAF_PREFIX="cedc-draft:",HP_DRAF_TTL=604800000;
+const hpDrafTimers=Object.create(null);
+
+function hpDrafEmail(){
+  return String(sess?.email||"lokal").trim().toLowerCase()||"lokal";
+}
+function hpDrafKunci(kind,id){
+  return HP_DRAF_PREFIX+String(kind||"")+":"+String(id||"");
+}
+function hpDrafBaca(kind,id){
+  if(!kind||!id)return null;
+  const key=hpDrafKunci(kind,id);
+  let text=null;
+  try{text=localStorage.getItem(key);}catch{return null;}
+  if(!text)return null;
+  let obj=null;
+  try{obj=JSON.parse(text);}catch{
+    try{localStorage.removeItem(key);}catch{}
+    return null;
+  }
+  const now=Date.now();
+  if(!obj||obj.v!==1||!obj.data||typeof obj.data!=="object"||typeof obj.at!=="number"||obj.at>now+60000||now-obj.at>HP_DRAF_TTL){
+    try{localStorage.removeItem(key);}catch{}
+    return null;
+  }
+  const savedEmail=String(obj.email||"").trim().toLowerCase();
+  if(savedEmail!==hpDrafEmail())return null;
+  return {v:1,email:savedEmail,at:obj.at,data:obj.data};
+}
+function hpDrafTulis(kind,id,data){
+  if(!kind||!id||!data||typeof data!=="object")return false;
+  const key=hpDrafKunci(kind,id);
+  try{
+    localStorage.setItem(key,JSON.stringify({v:1,email:hpDrafEmail(),at:Date.now(),data}));
+    return true;
+  }catch{
+    return false;
+  }
+}
+function hpDrafHapus(kind,id){
+  if(!kind||!id)return;
+  const key=hpDrafKunci(kind,id);
+  if(hpDrafTimers[key]){clearTimeout(hpDrafTimers[key]);delete hpDrafTimers[key];}
+  try{localStorage.removeItem(key);}catch{}
+}
+function hpDrafHapusSemua(){
+  Object.keys(hpDrafTimers).forEach(k=>{clearTimeout(hpDrafTimers[k]);delete hpDrafTimers[k];});
+  try{
+    const keys=[];
+    for(let i=0;i<localStorage.length;i++){
+      const k=localStorage.key(i);
+      if(k&&k.startsWith(HP_DRAF_PREFIX))keys.push(k);
+    }
+    keys.forEach(k=>localStorage.removeItem(k));
+  }catch{}
+}
+function hpDrafSalinPeserta(arr){
+  if(!Array.isArray(arr))return [];
+  return arr.filter(x=>x&&typeof x==="object").map(x=>({
+    id:String(x.id||""),
+    nama:String(x.nama||""),
+    instansi:String(x.instansi||""),
+    jabatan:String(x.jabatan||"")
+  }));
+}
+function hpDrafMapSama(a,b){
+  const ka=Object.keys(a||{}).filter(k=>a[k]!==undefined&&a[k]!==null&&String(a[k]).trim()!=="");
+  const kb=Object.keys(b||{}).filter(k=>b[k]!==undefined&&b[k]!==null&&String(b[k]).trim()!=="");
+  if(ka.length!==kb.length)return false;
+  return ka.every(k=>String(a[k]).trim()===String(b[k]).trim());
+}
+function hpDrafBedaLapor(d,a){
+  if(!d||!a)return false;
+  const baseStatus=a.status==="scheduled"?"done":a.status;
+  if(d.status&&["done","scheduled","cancelled"].includes(d.status)&&d.status!==baseStatus)return true;
+  const baseActual=a.actual||(a.day>today()?today():a.day);
+  if(typeof d.actual==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d.actual)&&d.actual!==baseActual)return true;
+  if(typeof d.kendala==="string"&&d.kendala.trim()!==String(a.kendala||"").trim())return true;
+  if(typeof d.tindakLanjut==="string"&&d.tindakLanjut.trim()!==String(a.tindakLanjut||"").trim())return true;
+  if(Array.isArray(d.fakultas)){
+    const fd=[...new Set(d.fakultas.map(x=>String(x||"").trim()).filter(Boolean))].sort().join("|");
+    const fa=[...new Set((Array.isArray(a.fakultas)?a.fakultas:[]).map(x=>String(x||"").trim()).filter(Boolean))].sort().join("|");
+    if(fd!==fa)return true;
+  }
+  if(typeof d.adaEksternal==="boolean"&&d.adaEksternal!==!!a.adaEksternal)return true;
+  if(Array.isArray(d.peserta)){
+    const norm=arr=>hpDrafSalinPeserta(arr).filter(r=>r.nama.trim()||r.instansi.trim()||r.jabatan.trim()).map(r=>[r.nama.trim(),r.instansi.trim(),r.jabatan.trim()].join("\u0001")).join("\u0002");
+    if(norm(d.peserta)!==norm(a.peserta))return true;
+  }
+  if(d.vals&&typeof d.vals==="object"&&!hpDrafMapSama(d.vals,a.results||{}))return true;
+  if(d.extras&&typeof d.extras==="object"&&!hpDrafMapSama(d.extras,a.extras||{}))return true;
+  return false;
+}
+function hpDrafSnapshotLapor(top){
+  return {
+    status:String(top.status||""),
+    actual:String(top.actual||""),
+    vals:top.vals&&typeof top.vals==="object"?{...top.vals}:{},
+    kendala:typeof top.kendala==="string"?top.kendala:"",
+    tindakLanjut:typeof top.tindakLanjut==="string"?top.tindakLanjut:"",
+    fakultas:Array.isArray(top.fakultas)?[...new Set(top.fakultas.filter(x=>typeof x==="string"&&x.trim()))]:[],
+    adaEksternal:!!top.adaEksternal,
+    peserta:hpDrafSalinPeserta(top.peserta),
+    extras:top.extras&&typeof top.extras==="object"?{...top.extras}:{},
+    extraOrder:Array.isArray(top.extraOrder)?[...new Set(top.extraOrder.filter(x=>typeof x==="string"&&x.trim()))]:[]
+  };
+}
+function hpDrafLaporJadwal(top){
+  if(!top||top._drafSkip||!top.id)return;
+  const id=top.id,key=hpDrafKunci("lapor",id);
+  const snap=hpDrafSnapshotLapor(top);
+  if(hpDrafTimers[key])clearTimeout(hpDrafTimers[key]);
+  hpDrafTimers[key]=setTimeout(()=>{
+    delete hpDrafTimers[key];
+    if(top._drafSkip)return;
+    const a=typeof act==="function"?act(id):null;
+    if(a&&!hpDrafBedaLapor(snap,a)){
+      try{localStorage.removeItem(key);}catch{}
+      return;
+    }
+    hpDrafTulis("lapor",id,snap);
+  },250);
+}
+function hpDrafLaporTerapkan(top,a){
+  if(!top||!a||top.botDariAi)return false;
+  const saved=hpDrafBaca("lapor",a.id);
+  if(!saved?.data)return false;
+  const d=saved.data;
+  if(!hpDrafBedaLapor(d,a))return false;
+  if(d.status&&["done","scheduled","cancelled"].includes(d.status))top.status=d.status;
+  if(typeof d.actual==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d.actual))top.actual=d.actual;
+  if(d.vals&&typeof d.vals==="object")top.vals={...d.vals};
+  if(typeof d.kendala==="string")top.kendala=d.kendala;
+  if(typeof d.tindakLanjut==="string")top.tindakLanjut=d.tindakLanjut;
+  if(Array.isArray(d.fakultas))top.fakultas=[...new Set(d.fakultas.filter(x=>typeof x==="string"&&x.trim()))];
+  if(typeof d.adaEksternal==="boolean")top.adaEksternal=d.adaEksternal;
+  if(Array.isArray(d.peserta))top.peserta=hpDrafSalinPeserta(d.peserta);
+  if(d.extras&&typeof d.extras==="object")top.extras={...d.extras};
+  if(Array.isArray(d.extraOrder))top.extraOrder=[...new Set(d.extraOrder.filter(x=>typeof x==="string"&&x.trim()))];
+  top.drafPulih=true;
+  top.drafWaktu=saved.at;
+  return true;
+}
+function hpDrafLaporanKumpul(form){
+  const inputs={};
+  if(!form)return inputs;
+  $$("input[name],textarea[name]",form).forEach(el=>{
+    if(el.disabled||el.readOnly)return;
+    const n=el.name||"";
+    if(n==="notes"||n.startsWith("target-")||n.startsWith("actual-")||n.startsWith("stage-")||n.startsWith("zero-")){
+      inputs[n]=el.type==="checkbox"?!!el.checked:String(el.value??"");
+    }
+  });
+  return inputs;
+}
+function hpDrafBedaLaporan(draft,r){
+  const inp=draft?.inputs;
+  if(!inp||typeof inp!=="object")return false;
+  const vals=r?.values&&typeof r.values==="object"?r.values:{};
+  return Object.keys(inp).some(k=>{
+    if(k==="notes")return String(inp[k]??"")!==String(r?.notes??"");
+    if(k.startsWith("target-")){const id=k.slice(7);return String(inp[k]??"")!==String(vals[id]?.target??"");}
+    if(k.startsWith("actual-")){const id=k.slice(7);return String(inp[k]??"")!==String(vals[id]?.actual??"");}
+    if(k.startsWith("stage-")){const id=k.slice(6);return String(inp[k]??"")!==String(vals[id]?.stage??"");}
+    if(k.startsWith("zero-")){const id=k.slice(5);return !!inp[k]!==!!vals[id]?.noActivity;}
+    return false;
+  });
+}
+function hpDrafLaporanJadwal(form){
+  if(!form||!form.dataset?.id||!form.dataset?.mo)return;
+  const id=form.dataset.id+"@"+form.dataset.mo,key=hpDrafKunci("laporan",id);
+  const inputs=hpDrafLaporanKumpul(form);
+  if(hpDrafTimers[key])clearTimeout(hpDrafTimers[key]);
+  hpDrafTimers[key]=setTimeout(()=>{
+    delete hpDrafTimers[key];
+    const p=typeof prg==="function"?prg(form.dataset.id):null;
+    const r=p&&typeof reportOf==="function"?reportOf(p,form.dataset.mo):null;
+    if(!hpDrafBedaLaporan({inputs},r)){
+      try{localStorage.removeItem(key);}catch{}
+      return;
+    }
+    hpDrafTulis("laporan",id,{inputs});
+  },250);
+}
+function hpDrafLaporanTerapkan(top,p,mo,r){
+  if(!top||!p||!mo)return false;
+  if(top._repDraft){top.drafPulih=true;return true;}
+  const saved=hpDrafBaca("laporan",p.id+"@"+mo);
+  if(!saved?.data)return false;
+  if(!hpDrafBedaLaporan(saved.data,r))return false;
+  top._repDraft=saved.data;
+  top.drafPulih=true;
+  top.drafWaktu=saved.at;
+  return true;
+}
+function hpDrafBannerHtml(kind,top){
+  if(!top?.drafPulih)return "";
+  return '<div class="hp-draf-bar" data-hdraf-bar role="status"><span class="hp-draf-tx"><b>Draf tersimpan dipulihkan.</b> Isian sebelumnya yang belum tersimpan otomatis dikembalikan.</span><button type="button" class="hab hp-draf-btn" data-hdraf-buang="'+esc(kind)+'">Buang draf</button></div>';
+}
+function hpDrafBuangKlik(btn,top){
+  if(!top)return;
+  const kind=String(btn?.dataset?.hdrafBuang||"").trim()||(top.o==="lengkapi"?"laporan":"lapor");
+  if(kind==="lapor"){
+    hpDrafHapus("lapor",top.id);
+    delete top.status;delete top.actual;delete top.vals;delete top.kendala;delete top.tindakLanjut;
+    delete top.fakultas;delete top.adaEksternal;delete top.peserta;delete top.extras;delete top.extraOrder;
+    delete top._laporInit;
+  }else{
+    hpDrafHapus("laporan",top.id+"@"+(top.m||hs.m));
+    delete top._repDraft;
+  }
+  top.drafPulih=false;
+  delete top.drafWaktu;
+  top._aiForce=true;
+  hpOverlay();
+  snack("Draf lokal dibuang.");
 }
 
 // ===== hp/08_akun_cari.js
@@ -5173,6 +5458,7 @@ function hpLaporSync(top){
     const ul=$('[data-husulan-label]',ub),ut=$('[data-husulan-type]',ub),uu=$('[data-husulan-unit]',ub),ur=$('[data-husulan-reason]',ub),up=$('[data-husulan-priv]',ub);
     if(ul)u.label=ul.value;if(ut)u.field_type=ut.value;if(uu)u.unit_or_options=uu.value;if(ur)u.reason=ur.value;if(up)u.is_private=!!up.checked;
   }
+  if(typeof hpDrafLaporJadwal==="function")hpDrafLaporJadwal(top);
 }
 function hpPick(t,d,top){
   if(d.hguest!==undefined){hpBuatSync($("#hpForm"));const g=hdraft.guests,t=tamuDari(unit);hdraft.guests=d.hguest==="*"?(t.every(u=>g.includes(u))?[]:t):g.includes(d.hguest)?g.filter(x=>x!==d.hguest):[...g,d.hguest];hpOverlay();return true;}
@@ -5242,6 +5528,7 @@ async function hpClick(t,e){
     if(d.hpustToggle!==undefined){await hpBtnBusy(t,"Memperbarui...",()=>hpPustakaToggle(d.hpustToggle));return;}
     if(d.hbuktiPick){const card=t.closest("[data-hbukti-card]"),inp=card&&$('input[type="file"][data-hbukti-file="'+CSS.escape(d.hbuktiPick)+'"]',card);if(inp){inp.value="";inp.click();}return;}
     if(d.hbuktiRm){await hpBtnBusy(t,"Menghapus...",()=>hpHapusBukti(t,d.hbuktiRm,top));return;}
+    if(d.hdrafBuang!==undefined){if(typeof hpDrafBuangKlik==="function")hpDrafBuangKlik(t,top);return;}
     if(d.hsubmit||d.hact){if((d.hsubmit||d.hact==="d-batal-ya")&&typeof tnyTahanKirim!=="undefined"&&Date.now()<tnyTahanKirim)return;if(d.hsubmit)await hpSubmit(d.hsubmit,t,top);else await hpAct(d.hact,t,top);}
   }
 function hpUnduhBase64(fileName,mimeType,base64){
@@ -5377,7 +5664,7 @@ async function hpEksporJalankan(top,format){
     top.eksporBusy="";hpOverlay();
   }
 }
-function hpBuktiBusy(card,busy,msg=""){
+function hpBuktiBusy(card,busy,msg="",sub="",pct=null){
   if(!card||!card.isConnected)return;
   const on=!!busy;
   card.classList.toggle("is-busy",on);
@@ -5388,41 +5675,221 @@ function hpBuktiBusy(card,busy,msg=""){
     const tx=$("[data-hbukti-busy-tx]",st);
     if(tx)tx.textContent=msg||"";
     else st.textContent=msg||"";
+    const subEl=$("[data-hbukti-busy-sub]",st);
+    if(subEl){subEl.textContent=sub||"";subEl.hidden=!sub;}
+    const bar=$(".hp-bukti-bar",st);
+    const barFill=$("[data-hbukti-busy-bar]",st);
+    const pctEl=$("[data-hbukti-busy-pct]",st);
+    if(typeof pct==="number"&&Number.isFinite(pct)){
+      const clamped=Math.max(0,Math.min(100,pct));
+      if(bar)bar.classList.add("det");
+      if(barFill)barFill.style.width=clamped+"%";
+      if(pctEl){pctEl.textContent=Math.round(clamped)+"%";pctEl.hidden=false;}
+    }else{
+      if(bar)bar.classList.remove("det");
+      if(barFill)barFill.style.width="";
+      if(pctEl){pctEl.textContent="";pctEl.hidden=true;}
+    }
   }
 }
 async function hpUnggahBuktiInput(input,top){
-  const category=input.dataset.hbuktiFile,file=input.files&&input.files[0];
-  if(!file)return;
+  const allFiles=Array.from(input.files||[]);
+  if(!allFiles.length)return;
+  const MAX_FILES=20;
+  const files=allFiles.slice(0,MAX_FILES);
+  const skippedCount=Math.max(0,allFiles.length-MAX_FILES);
   const card=input.closest("[data-hbukti-card]");
   const actId=card?.dataset.hbuktiAct||top?.id;
   const a=act(actId);
   if(!a||!related(a))throw new Error("Hanya PIC unit pemilik yang dapat mengunggah bukti.");
-  const cat=String(category||"").trim();
-  const isImg=/^image\/(jpeg|png|webp)$/i.test(file.type||"")||/\.(jpe?g|png|webp)$/i.test(file.name||"");
-  const initMsg=cat==="foto"?"Mengompres foto...":isImg?"Mengompres gambar...":"Menyiapkan berkas...";
-  hpBuktiBusy(card,true,initMsg);
+  const pickedCat=String(input.dataset.hbuktiFile||"").trim();
+  const p=prg(a.program),KJ=globalThis.CEDC_KEGIATAN_JENIS;
+  const rawActType=(p&&(p.activityType||(KJ?.dariKatalog?KJ.dariKatalog(p.id):"")))||"";
+  const existingActive=(Array.isArray(a.bukti)?a.bukti:[]).filter(x=>x&&x.status!=="deleted");
+  const assignedList=existingActive.map(x=>({category:x.category||x.kategori||""}));
+  const jobs=files.map((file,idx)=>{
+    let cat=pickedCat;
+    if(cat==="campuran"||!["foto","notulen","dokumen"].includes(cat)){
+      cat=typeof hpTentukanKategoriBerkas==="function"
+        ?hpTentukanKategoriBerkas(file,rawActType,assignedList)
+        :(/^image\/(jpeg|png|webp)$/i.test(file.type||"")||/\.(jpe?g|png|webp)$/i.test(file.name||"")?"foto":"dokumen");
+      assignedList.push({category:cat});
+    }
+    return {file,category:cat,idx};
+  });
+  const totalFiles=jobs.length;
+  const isSingle=totalFiles===1;
+  const singleIsImg=isSingle&&(/^image\/(jpeg|png|webp)$/i.test(jobs[0].file.type||"")||/\.(jpe?g|png|webp)$/i.test(jobs[0].file.name||""));
+  const fmtNames=arr=>{
+    const names=arr.map(x=>String(x?.fileName||x?.file?.name||"berkas"));
+    return names.slice(0,2).join(", ")+(names.length>2?" + "+(names.length-2)+" lainnya":"");
+  };
+  const initMsg=isSingle
+    ?(jobs[0].category==="foto"?"Mengompres foto...":singleIsImg?"Mengompres gambar...":"Menyiapkan berkas...")
+    :("Menyiapkan "+totalFiles+" berkas...");
+  hpBuktiBusy(card,true,initMsg,fmtNames(jobs),5);
   try{
     if(top&&$("#hpLap"))hpLaporSync(top);
-    const payload=await hpBacaBerkas(file,category);
-    hpBuktiBusy(card,true,live?"Mengunggah ke Google Drive...":"Menyimpan bukti...");
-    if(live){
-      const res=await CEDCPilot.bridge(google,"unggahBukti",{activityId:a.id,...payload});
+    const prepResults=new Array(totalFiles);
+    let nextIdx=0,donePrep=0;
+    const runPrepWorker=async()=>{
+      while(nextIdx<totalFiles){
+        const i=nextIdx++,job=jobs[i];
+        try{
+          const payload=await hpBacaBerkas(job.file,job.category);
+          prepResults[i]={status:"fulfilled",value:payload,job};
+        }catch(err){
+          prepResults[i]={status:"rejected",reason:err,job};
+        }finally{
+          donePrep++;
+          const prepPct=5+(donePrep/totalFiles)*10;
+          const subPrep=totalFiles>1?("Siap "+donePrep+" dari "+totalFiles+" berkas"):String(job.file.name||"");
+          hpBuktiBusy(card,true,initMsg,subPrep,prepPct);
+        }
+      }
+    };
+    const workers=[];
+    for(let w=0;w<Math.min(3,totalFiles);w++)workers.push(runPrepWorker());
+    await Promise.allSettled(workers);
+
+    const valid=[],failed=[];
+    const cleanErr=err=>String(err?.message||err||"Gagal diproses.").replace(/[\u2013\u2014]/g,"-");
+    prepResults.forEach(r=>{
+      if(!r)return;
+      if(r.status==="fulfilled"&&r.value)valid.push(r.value);
+      else failed.push({fileName:String(r?.job?.file?.name||"berkas"),error:cleanErr(r?.reason)});
+    });
+    if(!valid.length){
+      throw new Error(failed.length===1?failed[0].error:(failed.length+" berkas tidak valid: "+failed[0].fileName+" ("+failed[0].error+")"));
+    }
+
+    const MAX_CHUNK_ITEMS=8,MAX_CHUNK_CHARS=7000000;
+    const chunks=[];
+    let curChunk=[],curChars=0;
+    for(const item of valid){
+      const len=String(item.dataBase64||"").length+String(item.thumbData||"").length;
+      if(curChunk.length>0&&(curChunk.length>=MAX_CHUNK_ITEMS||curChars+len>MAX_CHUNK_CHARS)){
+        chunks.push(curChunk);curChunk=[];curChars=0;
+      }
+      curChunk.push(item);curChars+=len;
+    }
+    if(curChunk.length)chunks.push(curChunk);
+
+    const applyServerRes=res=>{
       if(res?.activity&&res.activity.id){
         const idx=db.activities.findIndex(x=>x.id===res.activity.id);
         if(idx>=0)Object.assign(db.activities[idx],res.activity);else db.activities.push(res.activity);
-      }else if(res?.bukti){
-        a.bukti=Array.isArray(a.bukti)?[...a.bukti,res.bukti]:[res.bukti];
-        if(res.folder?.id)a.driveFolderId=res.folder.id;
-        if(res.folder?.url)a.driveFolderUrl=res.folder.url;
+      }else{
+        if(res?.bukti){
+          a.bukti=Array.isArray(a.bukti)?[...a.bukti,res.bukti]:[res.bukti];
+        }
+        if(Array.isArray(res?.berhasil)&&res.berhasil.length){
+          const unwrapped=res.berhasil.map(x=>x&&x.bukti?x.bukti:x).filter(Boolean);
+          a.bukti=Array.isArray(a.bukti)?[...a.bukti,...unwrapped]:unwrapped;
+        }
+        if(res?.folder?.id)a.driveFolderId=res.folder.id;
+        if(res?.folder?.url)a.driveFolderUrl=res.folder.url;
       }
-      save();
+    };
+    const isUnknownBatchErr=err=>{
+      const m=String(err?.message||err||"").toLowerCase();
+      return /metode|method|tidak dikenal|unknown|tidak didukung|not found|unggahbuktibatch/.test(m);
+    };
+
+    const totalValid=valid.length;
+    let okCount=0,uploadedDone=0,batchUnsupported=false;
+    hpBuktiBusy(card,true,live?(totalValid>1?"Mengunggah ke Google Drive (0/"+totalValid+" berkas)...":"Mengunggah ke Google Drive..."):(totalValid>1?"Menyimpan bukti ("+totalValid+" berkas)...":"Menyimpan bukti..."),fmtNames(valid),25);
+
+    if(live){
+      for(const chunk of chunks){
+        const activeSub=fmtNames(chunk);
+        const targetDone=Math.min(totalValid,uploadedDone+chunk.length);
+        const chunkMsg=totalValid===1
+          ?"Mengunggah ke Google Drive..."
+          :(chunk.length===totalValid
+            ?("Mengunggah "+totalValid+" berkas ke Google Drive...")
+            :(chunk.length===1
+              ?("Mengunggah ke Google Drive ("+(uploadedDone+1)+" dari "+totalValid+" berkas)...")
+              :("Mengunggah ke Google Drive ("+(uploadedDone+1)+"-"+targetDone+" dari "+totalValid+" berkas)...")));
+        const chunkStartPct=25+(uploadedDone/totalValid)*70;
+        hpBuktiBusy(card,true,chunkMsg,activeSub,chunkStartPct);
+        if(chunk.length===1||batchUnsupported){
+          for(const item of chunk){
+            try{
+              const res=await CEDCPilot.bridge(google,"unggahBukti",{activityId:a.id,...item});
+              applyServerRes(res);
+              okCount++;
+            }catch(err){
+              failed.push({fileName:String(item.fileName||"berkas"),error:cleanErr(err)});
+            }finally{
+              uploadedDone++;
+              hpBuktiBusy(card,true,totalValid>1?"Mengunggah ke Google Drive ("+uploadedDone+"/"+totalValid+" berkas)...":"Mengunggah ke Google Drive...",String(item.fileName||""),25+(uploadedDone/totalValid)*70);
+            }
+          }
+        }else{
+          try{
+            const res=await CEDCPilot.bridge(google,"unggahBuktiBatch",{activityId:a.id,items:chunk});
+            applyServerRes(res);
+            const hasBerhasil=Array.isArray(res?.berhasil);
+            const hasGagal=Array.isArray(res?.gagal);
+            if(hasBerhasil)okCount+=res.berhasil.length;
+            else if(!hasGagal)okCount+=chunk.length;
+            if(hasGagal){
+              res.gagal.forEach(g=>{
+                const fallbackName=typeof g?.index==="number"?chunk[g.index]?.fileName:"";
+                failed.push({fileName:String(g?.fileName||fallbackName||"berkas"),error:cleanErr(g?.error||"Gagal diunggah.")});
+              });
+            }
+            uploadedDone+=chunk.length;
+            hpBuktiBusy(card,true,"Mengunggah ke Google Drive ("+uploadedDone+"/"+totalValid+" berkas)...",activeSub,25+(uploadedDone/totalValid)*70);
+          }catch(err){
+            if(isUnknownBatchErr(err)){
+              batchUnsupported=true;
+              for(const item of chunk){
+                try{
+                  const res=await CEDCPilot.bridge(google,"unggahBukti",{activityId:a.id,...item});
+                  applyServerRes(res);
+                  okCount++;
+                }catch(seqErr){
+                  failed.push({fileName:String(item.fileName||"berkas"),error:cleanErr(seqErr)});
+                }finally{
+                  uploadedDone++;
+                  hpBuktiBusy(card,true,"Mengunggah ke Google Drive ("+uploadedDone+"/"+totalValid+" berkas)...",String(item.fileName||""),25+(uploadedDone/totalValid)*70);
+                }
+              }
+            }else{
+              const msg=cleanErr(err);
+              chunk.forEach(item=>failed.push({fileName:String(item.fileName||"berkas"),error:msg}));
+              uploadedDone+=chunk.length;
+            }
+          }
+        }
+        save();
+      }
     }else{
       a.bukti=Array.isArray(a.bukti)?a.bukti:[];
-      a.bukti.push({id:"ev-"+uuid().slice(0,8),activityId:a.id,unit:a.unit,category:payload.category,fileName:payload.fileName,mimeType:payload.mimeType,sizeBytes:payload.sizeBytes,driveFileId:"lokal-"+uuid().slice(0,8),driveUrl:"",thumbData:payload.thumbData||"",uploadedBy:sess?.email||"lokal@cedc",uploadedAt:new Date().toISOString()});
+      for(const item of valid){
+        a.bukti.push({id:"ev-"+uuid().slice(0,8),activityId:a.id,unit:a.unit,category:item.category,fileName:item.fileName,mimeType:item.mimeType,sizeBytes:item.sizeBytes,driveFileId:"lokal-"+uuid().slice(0,8),driveUrl:"",thumbData:item.thumbData||"",uploadedBy:sess?.email||"lokal@cedc",uploadedAt:new Date().toISOString()});
+        okCount++;
+        uploadedDone++;
+        hpBuktiBusy(card,true,totalValid>1?"Menyimpan bukti ("+uploadedDone+"/"+totalValid+" berkas)...":"Menyimpan bukti...",String(item.fileName||""),25+(uploadedDone/totalValid)*70);
+      }
       save();
     }
+
+    if(okCount===0&&failed.length){
+      throw new Error(failed.length===1?failed[0].error:(failed.length+" berkas gagal diunggah: "+failed[0].fileName+" ("+failed[0].error+")"));
+    }
+    hpBuktiBusy(card,true,"Selesai mengunggah",okCount+" berkas tersimpan",100);
     hpRefreshBuktiCard(a.id);
-    snack("Bukti berhasil diunggah.");
+    if(!failed.length&&!skippedCount){
+      snack(totalFiles===1?"Bukti berhasil diunggah.":(okCount+" berkas bukti berhasil diunggah."));
+    }else{
+      const parts=[okCount+" berkas berhasil diunggah"];
+      if(failed.length)parts.push(failed.length+" gagal: "+failed[0].fileName+" ("+failed[0].error+")");
+      if(skippedCount)parts.push(skippedCount+" dilewati (maks. 20 sekaligus)");
+      snack(parts.join(", ")+".");
+    }
   }finally{
     if(input.isConnected)input.value="";
     hpBuktiBusy(card,false,"");
@@ -5869,15 +6336,15 @@ hpSheet.addEventListener("click",e=>{
 });
 
 /* 2. geser tanggal mengikuti jari: dipanggil dari penangan geser di 09_aksi.js */
-function hpNavMove(s,dx){s.nav.style.transition="none";s.nav.style.transform="translateX("+dx+"px)";}
+function hpNavMove(s,dx){s.nav.style.transition="none";s.nav.style.transform="translate3d("+dx+"px,0,0)";}
 function hpNavEnd(s){
   const el=s.nav,cls=el.classList[0],n=+el.dataset.hswipeNav,w=el.offsetWidth||innerWidth,dir=s.dx<0?1:-1;
   const [t0,x0]=s.pts?.[0]||[0,s.x],v=s.pts?Math.abs((s.lx-x0)/Math.max(1,s.lt-t0)):0;
-  if(Math.abs(s.dx)<60&&(v<.45||Math.abs(s.dx)<24)){hpAnim(el,[{transform:"translateX("+s.dx+"px)"},{transform:"none"}],180).then(()=>{el.style.transform="";});return;}
-  hpAnim(el,[{transform:"translateX("+s.dx+"px)"},{transform:"translateX("+(-dir*w)+"px)"}],150,"cubic-bezier(.4,0,1,1)").then(()=>{
+  if(Math.abs(s.dx)<60&&(v<.45||Math.abs(s.dx)<24)){hpAnim(el,[{transform:"translate3d("+s.dx+"px,0,0)"},{transform:"translate3d(0,0,0)"}],180).then(()=>{el.style.transform="";});return;}
+  hpAnim(el,[{transform:"translate3d("+s.dx+"px,0,0)"},{transform:"translate3d("+(-dir*w)+"px,0,0)"}],150,"cubic-bezier(.4,0,1,1)").then(()=>{
     hpShift(dir,n);
     const nu=hpMain.querySelector("."+CSS.escape(cls)+"[data-hswipe-nav]");
-    if(nu)hpAnim(nu,[{transform:"translateX("+(dir*w*.6)+"px)",opacity:.3},{transform:"none",opacity:1}],240).then(()=>nu.getAnimations?.().forEach(a=>a.cancel()));
+    if(nu)hpAnim(nu,[{transform:"translate3d("+(dir*w*.6)+"px,0,0)",opacity:.3},{transform:"translate3d(0,0,0)",opacity:1}],240).then(()=>nu.getAnimations?.().forEach(a=>a.cancel()));
   });
 }
 
@@ -5885,7 +6352,7 @@ function hpNavEnd(s){
 let hpScr="";
 function hpScreenIn(){
   if(hs.s===hpScr)return;hpScr=hs.s;
-  const sec=hpMain.firstElementChild;if(sec)hpAnim(sec,[{opacity:0,transform:"translateY(6px)"},{opacity:1,transform:"none"}],200).then(()=>sec.getAnimations?.().forEach(a=>a.cancel()));
+  const sec=hpMain.firstElementChild;if(sec)hpAnim(sec,[{opacity:0,transform:"translate3d(0,6px,0)"},{opacity:1,transform:"translate3d(0,0,0)"}],200).then(()=>sec.getAnimations?.().forEach(a=>a.cancel()));
 }
 
 // ===== hp/12_tanya.js
@@ -5901,7 +6368,7 @@ let tny={m:[],sibuk:false,sisa:null},tnyTahanKirim=0;
 J.tanya=sv('<path d="M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>');
 J.kirim=sv('<path d="M4 12l16-8-6 16-2.5-6.5z"/>');
 const hpTanyaAda=()=>!!(live&&AWAL_APP.app&&!denied);
-const hpTanyaBtn=()=>hpTanyaAda()?'<button type="button" class="hib htny" data-hact="tanya" aria-label="Tanya CEDC">'+J.tanya+'</button>':'';
+const hpTanyaBtn=()=>hpTanyaAda()?'<button type="button" class="htny" data-hact="tanya" aria-label="Tanya CEDC">'+J.tanya+'<span class="htny-tx">Tanya CEDC</span></button>':'';
 function hpAiFormBar(mode,opts={}){
   if(!hpTanyaAda())return "";
   const suara=typeof tnySuaraBisa==="function"&&tnySuaraBisa();
@@ -6946,14 +7413,16 @@ function terapkanAwal(d){
   if(Array.isArray(d.pustaka))db.pustaka=d.pustaka;
   if(Array.isArray(d.usulan))db.usulan=d.usulan;
   d.reports.forEach(mergeCloud);d.records.forEach(mergeRecord);cloudReady=true;recordsLoaded=true;basi=false;cloudMsg="Tersimpan di Google Sheets";render();
+  if(typeof hpSyncBarUpdate==="function")hpSyncBarUpdate(false);
 }
 let segarTs=0,segarJalan=false;
 function segarkan(){
   if(!BOOT||segarJalan)return Promise.resolve();segarJalan=true;
+  if(typeof hpSyncBarUpdate==="function")hpSyncBarUpdate(true);
   return BOOT.segar().then(d=>{segarTs=Date.now();terapkanAwal(d);BOOT.simpan(d);}).catch(err=>{
     if(String(err?.message||err).indexOf("KUNCI:")===0)return;
     if(!sess){denied=String(err?.message||err);unitSel.disabled=true;}else snack("Belum bisa memperbarui. Menampilkan data terakhir.");render();
-  }).finally(()=>{segarJalan=false;});
+  }).finally(()=>{segarJalan=false;if(typeof hpSyncBarUpdate==="function")hpSyncBarUpdate(false);});
 }
 if(BOOT){
   if(awal){startSession(awal.session);if(Array.isArray(awal.pustaka))db.pustaka=awal.pustaka;if(Array.isArray(awal.usulan))db.usulan=awal.usulan;awal.reports.forEach(mergeCloud);awal.records.forEach(mergeRecord);cloudReady=true;recordsLoaded=true;basi=true;cloudMsg="Memperbarui dari server…";render();}

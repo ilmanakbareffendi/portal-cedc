@@ -25,7 +25,17 @@ const sembunyikanPembuka = () => {
   p.classList.add("selesai");
 };
 function bacaData() { try { return localStorage.getItem(KUNCI_DATA); } catch { return null; } }
-function hapusData() { try { localStorage.removeItem(KUNCI_DATA); } catch { /* abaikan */ } }
+function hapusData() {
+  try {
+    localStorage.removeItem(KUNCI_DATA);
+    const hapus = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("cedc-draft:")) hapus.push(k);
+    }
+    hapus.forEach((k) => localStorage.removeItem(k));
+  } catch { /* abaikan */ }
+}
 function muatSkrip(daftar) {
   return Promise.all(daftar.map((src) => new Promise((ok, gagal) => {
     const s = document.createElement("script");
