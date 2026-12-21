@@ -2,6 +2,12 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.16.0] - 2026-12-21
+### Changed
+- **Multi-pilih pill isian tambahan**: Seluruh isian bertipe Pilihan di Pustaka Isian (`Bentuk tindak lanjut`, `Media publikasi`, `Sumber pembiayaan`, serta isian pilihan baru ke depan) kini mendukung pemilihan lebih dari satu opsi sekaligus, kecuali `Moda pelaksanaan` yang tetap 1 pilihan. Opsi eksklusif (`Belum dipublikasikan` dan `Mandiri/Tanpa biaya`) otomatis melepas opsi lain dan sebaliknya.
+- **Auto-numbering pintar pada catatan**: `Poin kesepakatan utama` diubah menjadi kotak teks multi-baris, dan bersama `Kendala (opsional)` serta `Tindak lanjut (opsional)` kini memiliki penomoran otomatis (`Enter` membuat nomor berikutnya, `Shift+Enter` membuat baris lanjutan di poin yang sama, dan baris nomor kosong dibersihkan otomatis).
+- **Tata letak PDF lebih rapi**: Pada tabel **1. Capaian Indikator Program** dan **3. Lampiran Daftar Peserta Eksternal**, kolom kiri yang berulang dari program/kegiatan yang sama kini dikosongkan dengan pengelompokan warna baris; pada **2. Daftar Kegiatan Terlaksana**, **Poin kesepakatan utama** dipisah ke blok sendiri dan seluruh poin bernomor dirender sejajar rapi (privasi PDF dan kelengkapan tabel Excel tetap utuh).
+
 ## [2.15.0] - 2026-12-21
 ### Added
 - **Unggah banyak berkas sekaligus (Fase 1)**:
