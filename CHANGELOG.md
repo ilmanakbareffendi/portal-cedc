@@ -2,6 +2,17 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.13.0] - 2026-12-21
+### Added
+- **Tempel daftar peserta bebas dari WhatsApp berbantuan AI (`uraiPesertaAi`)** (selaras server `24.9.0`):
+  - Tombol **Tempel daftar** di **Lapor kegiatan** kini mendukung salin-tempel pesan WhatsApp bebas (termasuk salam, jam pesan, tanda kurung, atau kalimat alami seperti "Pak Budi dari PT Telkom, beliau HR Manager") lewat tombol **Rapikan & masukkan**.
+  - Nomor HP, email, tautan, dan angka 8+ digit disaring otomatis sebelum dikirim ke AI; hasil langsung mengisi kartu peserta yang dapat diperiksa dan disunting PIC sebelum menekan **Simpan hasil** (otomatis jatuh ke pengurai lokal bila AI tidak tersedia atau luring).
+### Changed
+- **Pulihkan desain Elegan 2 (Quiet Velvet Dock) matte dengan gelombang gradien ungu dinamis**: kapsul gelap pekat solid (`#151022` ke `#1D1531`) dengan tombol **Selesai** putih tegas dan tombol bulat **Ketik** gelap bersih, sambil mempertahankan gelombang cahaya ungu 2 lapis yang mengalir halus mengikuti suara secara real-time.
+- **Tukar tempat footer (Footer Swap) saat AI suara aktif**: saat kapsul AI aktif di layar formulir, tombol bawah (**Simpan hasil**, **Simpan laporan**, **Lapor kegiatan**) menghilang halus sehingga kapsul AI menempati slot footer dengan bersih tanpa bertumpuk.
+### Fixed
+- **Hilangkan animasi tekan tembus (ghost-press) saat menekan Selesai**: penangan ketukan kapsul ambient dipindah dari `pointerdown` ke `click` disertai animasi keluar halus (~240 md) sebelum tombol footer aktif kembali, sehingga tombol di bawahnya tidak lagi terlihat ikut tertekan.
+
 ## [2.12.2] - 2026-12-21
 ### Added
 - **Pengisian penuh semua kolom Lapor kegiatan lewat AI (dikte & proaktif)** (selaras server `24.8.2`):
