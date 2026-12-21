@@ -2,6 +2,22 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti SemVer.
 
+## [2.15.0] - 2026-12-21
+### Added
+- **Unggah banyak berkas sekaligus (Fase 1)**:
+  - Tombol utama **+ Unggah berkas (bisa banyak)** di kartu bukti memungkinkan pemilihan hingga 10 berkas sekaligus dengan pengelompokan kategori otomatis (foto, notulen, dokumen) dalam satu alur unggah yang ringkas.
+- **Pita status sinkronisasi (`#hpSyncBar`)**:
+  - Pita status di bagian atas aplikasi menampilkan status proses sinkronisasi data dengan skema Biru-Teal yang jernih dan animasi masuk yang halus.
+### Changed
+- **Hirarki visual, AI Aurora, dan kontras Biru-Teal WCAG AA+ (Fase 2)**:
+  - Menyatukan identitas visual **AI Aurora** (`--ai-bg`, `--ai-bd`, `--ai-tx`, `--ai-grad`) pada seluruh titik masuk dan elemen AI: tombol **Tanya CEDC** berlabel di HP (`.htny`) dan desktop (`.tanya-btn`), tombol **Isi cepat dengan AI** / **Bantu isi AI** / **Tanya AI** (`.hp-ai-pill`), **Buat draf dengan AI** (`.heks-ai-btn`), lencana **Rekomendasi AI** (`.hp-ai-tag`), dan banner panduan AI (`.hp-ai-banner`), sambil menjaga warna peringatan pada lencana draf cadangan serta mempertahankan warna 6 unit operasional + CEDC dan warna capaian.
+  - Meningkatkan kontras Biru-Teal menjadi `#0369A1` (hover `#075985`, WCAG AA+) pada tombol **+ Unggah berkas (bisa banyak)** (`.hp-bukti-primary`) dan lencana persentase proses unggah (`.hp-bukti-pct`).
+  - Mempertegas hirarki permukaan kartu putih, pemisah bagian formulir, dan tombol aksi utama agar tetap rapi dan bebas luapan horizontal di layar HP `390 px` maupun Web `1440 px`.
+- **Kecepatan dan kehalusan antarmuka (Fase 2)**:
+  - Kompresi thumbnail pratinjau foto diperhemat menjadi maks `180` px JPEG kualitas `0.60` (~5 sampai 8 KB per foto) agar unggah massal dan pemuatan galeri lebih ringan.
+  - Auto-draf lokal pada **Lapor kegiatan** dan **Lengkapi laporan** menjaga debounce `250` ms tanpa membangun ulang tampilan saat mengetik.
+  - Transisi dan interaksi kartu, lembar bawah, pita sinkronisasi, dan banner draf memakai akselerasi GPU `transform`/`opacity` dengan kurva `cubic-bezier(.32,.72,0,1)` serta mematuhi penuh preferensi `prefers-reduced-motion: reduce`.
+
 ## [2.14.0] - 2026-12-21
 ### Changed
 - **AI Auto-Fill formulir konsisten di semua jalur AI (Aturan Global Terbatas A)** (selaras server `24.10.0`):
