@@ -838,6 +838,11 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
 .hextra-num{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .hextra-unit{font-size:13.5px;color:var(--onv);font-weight:500}
 .hextra-opts{gap:6px}
+.hextra-hint{display:block;font-size:12px;color:var(--onv);margin:-2px 0 2px}
+.hextra-opts .hchip svg.i{width:14px;height:14px;flex:none}
+.hkv.col{display:block}
+.hkv.col>span{display:block;color:var(--onv);font-size:12.5px}
+.hkv.col .pre{font-size:13.5px;font-weight:500;line-height:1.45}
 .hextra-ro{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;background:var(--low);border:1px solid var(--hi);border-radius:12px;padding:9px 12px}
 .hextra-ro span{font-weight:600;color:var(--on)}
 .hextra-ro small{font-size:12px;color:var(--onv)}
