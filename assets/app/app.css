@@ -463,6 +463,8 @@ body.hp-lock .snack{bottom:calc(92px + env(safe-area-inset-bottom))}
 .hs-b{flex:1;overflow-y:auto;overflow-x:hidden;padding:8px 22px 20px;-webkit-overflow-scrolling:touch}
 .hp-full .hs-b{padding:8px 22px 24px}
 .hs-f{flex:none;padding:12px 22px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--hi);background:#fff}
+.hs-f .hbig{transition:opacity .22s cubic-bezier(.32,.72,0,1),transform .24s cubic-bezier(.32,.72,0,1),background-color .15s var(--ease)}
+body.hp-amb-on .hs-f .hbig{opacity:0;transform:translate3d(0,10px,0);pointer-events:none}
 @keyframes hpu{from{transform:translate3d(0,84px,0);opacity:.35}to{transform:translate3d(0,0,0);opacity:1}}
 @keyframes hpf{from{opacity:0}to{opacity:1}}
 .hbig{display:block;width:100%;border:0;border-radius:999px;background:var(--p);color:#fff;padding:14px;font-weight:600;font-size:15.5px}
@@ -990,7 +992,7 @@ em.pc{font-style:normal;font-weight:600}em.pc.ok{color:#1E7F45}em.pc.wt{color:#A
 .hkb,.hdx,.hnb,.hab.hov,.hfx,.hfn{display:none}
 .hp-nav em{font-style:normal}
 body.hp.wide>.bar{display:flex!important}
-body.wide .snack{left:auto;right:24px;bottom:24px;max-width:420px}
+body.wide .snack{left:auto;right:24px;bottom:88px;max-width:420px}
 .wide .hp{top:64px;display:grid;grid-template-columns:272px minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr);font-size:15px}
 .wide .hp-fab{display:none}
 /* laci kiri */
@@ -1214,13 +1216,14 @@ body.wide .snack{left:auto;right:24px;bottom:24px;max-width:420px}
 .htnc-bar{display:flex;gap:6px;overflow-x:auto;padding:0 0 8px;margin:0 -2px;scrollbar-width:none}
 .htnc-bar::-webkit-scrollbar{display:none}
 .htnc-bar .hchip{flex:none;white-space:nowrap;font-size:12.5px;padding:6px 11px;color:var(--p);border-color:var(--pc);background:#fff}
-/* Elegan 2: Quiet Velvet Glass Dock (kapsul kaca gelap ramping + gelombang gradien ungu dinamis di tepi bawah, tanpa chat/transkrip) */
-.hamb-wrap{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate3d(-50%,32px,0) scale(.94);opacity:0;z-index:60;width:min(348px,calc(100vw - 36px));pointer-events:none;will-change:transform,opacity;transition:transform .42s cubic-bezier(.22,1,.36,1),opacity .26s cubic-bezier(.32,.72,0,1)}
+/* Elegan 2: Quiet Velvet Dock (kapsul matte gelap pekat + gelombang gradien ungu dinamis di tepi bawah, tanpa chat/transkrip) */
+.hamb-wrap{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translate3d(-50%,26px,0) scale(.94);opacity:0;z-index:60;width:min(348px,calc(100vw - 36px));pointer-events:none;will-change:transform,opacity;transition:transform .38s cubic-bezier(.22,1,.36,1),opacity .22s cubic-bezier(.32,.72,0,1)}
 .hamb-wrap.on{transform:translate3d(-50%,0,0) scale(1);opacity:1;pointer-events:auto}
 .hamb-wrap[hidden]{display:none}
-.hamb-card{position:relative;overflow:hidden;display:flex;align-items:center;gap:10px;height:58px;background:linear-gradient(180deg,rgba(24,17,42,.80) 0%,rgba(20,13,36,.88) 100%);backdrop-filter:blur(26px) saturate(185%);-webkit-backdrop-filter:blur(26px) saturate(185%);border:1px solid rgba(255,255,255,.17);border-radius:999px;padding:0 9px;box-shadow:0 20px 48px rgba(18,10,38,.34),0 6px 20px rgba(109,40,217,.18),inset 0 1px 0 rgba(255,255,255,.24),inset 0 -1px 0 rgba(196,181,253,.20);min-width:0;--lv:0;transition:border-color .35s cubic-bezier(.32,.72,0,1),box-shadow .35s cubic-bezier(.32,.72,0,1)}
-.hamb-card::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(135deg,rgba(255,255,255,.15) 0%,rgba(255,255,255,.02) 42%,rgba(255,255,255,0) 68%);pointer-events:none;z-index:1}
-.hamb-card[data-state="diterapkan"]{border-color:rgba(196,181,253,.34);box-shadow:0 20px 48px rgba(18,10,38,.36),0 6px 24px rgba(124,58,237,.28),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1.5px 0 rgba(196,181,253,.34)}
+body.wide.hp-amb-sheet .hamb-wrap{left:auto;right:46px;bottom:14px;width:min(348px,calc(100vw - 48px));transform:translate3d(0,22px,0) scale(.95)}
+body.wide.hp-amb-sheet .hamb-wrap.on{transform:translate3d(0,0,0) scale(1)}
+.hamb-card{position:relative;overflow:hidden;display:flex;align-items:center;gap:10px;height:58px;background:linear-gradient(180deg,#151022 0%,#1D1531 100%);border:1px solid rgba(216,180,254,.22);border-radius:999px;padding:0 9px;box-shadow:0 18px 40px rgba(16,10,32,.34),0 4px 16px rgba(109,40,217,.18),inset 0 1px 0 rgba(255,255,255,.10),inset 0 -1px 0 rgba(196,181,253,.20);min-width:0;--lv:0;transition:border-color .32s cubic-bezier(.32,.72,0,1),box-shadow .32s cubic-bezier(.32,.72,0,1)}
+.hamb-card[data-state="diterapkan"]{border-color:rgba(196,181,253,.36);box-shadow:0 18px 40px rgba(16,10,32,.36),0 6px 22px rgba(124,58,237,.28),inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1.5px 0 rgba(196,181,253,.34)}
 .hamb-glow{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;z-index:0}
 .hamb-wave{position:absolute;bottom:-22px;left:50%;border-radius:50%;filter:blur(16px);will-change:transform,opacity;transition:opacity .25s ease}
 .hamb-wave.w1{width:170px;height:46px;margin-left:-85px;background:radial-gradient(ellipse at 50% 60%,rgba(183,148,246,.92) 0%,rgba(124,58,237,.62) 48%,rgba(109,40,217,0) 78%);opacity:calc(.56 + var(--lv) * .42);animation:hamb-drift1 5.4s ease-in-out infinite alternate}
@@ -1229,11 +1232,11 @@ body.wide .snack{left:auto;right:24px;bottom:24px;max-width:420px}
 .hamb-bd{position:relative;z-index:2;flex:1;min-width:0;text-align:center;padding:0 4px}
 .hamb-st{display:block;font-size:13.5px;font-weight:600;color:#fff;line-height:1.22;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em;text-shadow:0 1px 6px rgba(16,8,34,.35)}
 .hamb-sub{display:block;font-size:11px;color:rgba(233,222,255,.76);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
-.hamb-k{position:relative;z-index:2;width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.10);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#F3EEFF;box-shadow:inset 0 1px 0 rgba(255,255,255,.18);cursor:pointer;transition:background .18s cubic-bezier(.32,.72,0,1),transform .16s cubic-bezier(.32,.72,0,1)}
+.hamb-k{position:relative;z-index:2;width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08);color:#F3EEFF;cursor:pointer;transition:background .18s cubic-bezier(.32,.72,0,1),transform .16s cubic-bezier(.32,.72,0,1)}
 .hamb-k svg.i{width:18px;height:18px}
-.hamb-k:hover{background:rgba(255,255,255,.18)}.hamb-k:active{transform:scale(.93)}
-.hamb-stop{position:relative;z-index:2;flex:none;border:1px solid rgba(255,255,255,.68);background:rgba(255,255,255,.80);backdrop-filter:blur(16px) saturate(160%);-webkit-backdrop-filter:blur(16px) saturate(160%);color:#19102C;border-radius:999px;padding:9px 15px;font-size:12.5px;font-weight:700;box-shadow:0 4px 14px rgba(14,8,30,.24),inset 0 1px 0 rgba(255,255,255,.95);cursor:pointer;transition:background .18s cubic-bezier(.32,.72,0,1),transform .16s cubic-bezier(.32,.72,0,1)}
-.hamb-stop:hover{background:rgba(255,255,255,.92)}.hamb-stop:active{transform:scale(.95)}
+.hamb-k:hover{background:rgba(255,255,255,.15)}.hamb-k:active{transform:scale(.93)}
+.hamb-stop{position:relative;z-index:2;flex:none;border:0;background:rgba(255,255,255,.94);color:#19102C;border-radius:999px;padding:9px 16px;font-size:12.5px;font-weight:700;box-shadow:0 3px 12px rgba(14,8,30,.22);cursor:pointer;transition:background .18s cubic-bezier(.32,.72,0,1),transform .16s cubic-bezier(.32,.72,0,1)}
+.hamb-stop:hover{background:#fff}.hamb-stop:active{transform:scale(.95)}
 @keyframes hamb-drift1{
   0%{transform:translate3d(-28px,calc(var(--lv) * -8px),0) scale(calc(.92 + var(--lv) * .38),calc(.88 + var(--lv) * .72))}
   50%{transform:translate3d(4px,calc(var(--lv) * -12px),0) scale(calc(1.06 + var(--lv) * .45),calc(1.02 + var(--lv) * .82))}

@@ -4870,7 +4870,8 @@ function hpLapor(top){
       '</div></div>').join("")+'</div>';
     b+='<div class="hpes-acts"><button type="button" class="hab" data-hpes-add>+ Tambah peserta</button><button type="button" class="hab" data-hpes-tempel>Tempel daftar</button></div>';
     if(top.tempelOpen){
-      b+='<div class="htempel"><div class="hlbl m0">Tempel daftar peserta</div><p class="hhint m0">Satu baris per peserta. Pisahkan nama, instansi, dan jabatan dengan koma, titik koma, tanda hubung, atau tab.</p><textarea class="hta" data-htempel-teks rows="4" placeholder="Contoh:&#10;Budi Santoso; PT Telkom; Manajer HRD&#10;Siti Aminah, Bank Mandiri, Rekruter">'+esc(top.tempelTeks||"")+'</textarea><div class="hrowr"><button type="button" class="hab" data-hpes-tutup>Batal</button><button type="button" class="hab f" data-hpes-masuk>Masukkan ke daftar</button></div></div>';
+      const tBusy=!!top.tempelBusy;
+      b+='<div class="htempel"><div class="hlbl m0">Tempel daftar peserta</div><p class="hhint m0">Bisa langsung tempel pesan WhatsApp, catatan rapat, atau daftar bebas. AI merapikan nama, instansi, dan jabatan otomatis tanpa menyimpan nomor HP atau email.</p><textarea class="hta" data-htempel-teks rows="4"'+(tBusy?' disabled':'')+' placeholder="Contoh bebas dari WhatsApp:&#10;1. Pak Budi Santoso dari PT Telkom, beliau HR Manager&#10;2. Siti Aminah (Bank Mandiri / Rekruter)">'+esc(top.tempelTeks||"")+'</textarea><div class="hrowr"><button type="button" class="hab" data-hpes-tutup'+(tBusy?' disabled':'')+'>Batal</button><button type="button" class="hab f" data-hpes-masuk'+(tBusy?' disabled':'')+'>'+(tBusy?'Merapikan daftar...':'Rapikan &amp; masukkan')+'</button></div></div>';
     }
   }
   const extRec=!!(aiRec?.extras&&aiRec.extras.length);
@@ -5085,16 +5086,6 @@ function hpPick(t,d,top){
   if(d.hpesRm!==undefined){hpLaporSync(top);const idx=+d.hpesRm;if(Array.isArray(top.peserta))top.peserta.splice(idx,1);hpOverlay();return true;}
   if(d.hpesTempel!==undefined){hpLaporSync(top);top.tempelOpen=true;hpOverlay();$('[data-htempel-teks]')?.focus();return true;}
   if(d.hpesTutup!==undefined){hpLaporSync(top);top.tempelOpen=false;hpOverlay();return true;}
-  if(d.hpesMasuk!==undefined){
-    hpLaporSync(top);
-    const KJ=globalThis.CEDC_KEGIATAN_JENIS,teks=top.tempelTeks||$('[data-htempel-teks]')?.value||"";
-    const parsed=KJ?.uraiTempelPeserta?KJ.uraiTempelPeserta(teks):[];
-    if(!parsed.length)throw new Error("Tempel minimal 1 baris peserta terlebih dahulu.");
-    top.peserta=(top.peserta||[]).filter(r=>String(r.nama||"").trim()||String(r.instansi||"").trim()||String(r.jabatan||"").trim());
-    parsed.forEach(r=>top.peserta.push({id:"",nama:r.nama||"",instansi:r.instansi||"",jabatan:r.jabatan||""}));
-    top.tempelOpen=false;top.tempelTeks="";
-    hpOverlay();return true;
-  }
   if(d.hstep!==undefined){const i=$("input",t.closest(".stp"));i.value=HPL.step(i.value,+d.hstep);hpLaporSync(top);const s=$("small",t.closest(".hnum"));if(s)s.textContent=s.textContent.replace(/ · belum diketahui$/,"")+(i.value===""?" · belum diketahui":"");return true;}
   if(d.hpinned!==undefined){if(!isAdmin())return true;hpProgSync($("#hpProg"));if(!Array.isArray(pdraft.pinnedFields))pdraft.pinnedFields=[];const fid=d.hpinned;pdraft.pinnedFields=pdraft.pinnedFields.includes(fid)?pdraft.pinnedFields.filter(x=>x!==fid):[...pdraft.pinnedFields,fid];hpOverlay();return true;}
   if(d.hexPickOpen!==undefined){hpLaporSync(top);top.extraOpen=!top.extraOpen;if(!top.extraOpen)top.usulanOpen=false;hpOverlay();if(top.extraOpen)$('[data-hex-search]')?.focus();return true;}
@@ -5139,6 +5130,7 @@ async function hpClick(t,e){
   if(hpPick(t,d,top))return;
   if(d.haud){t.disabled=true;try{await classify(top.id,"report",d.haud,toAgenda());hpBack(1);}finally{t.disabled=false;}return;}
   if(d.hmeet){const a=m.finishMeet(unit,act(top.id),d.hmeet);await persist("activity",a);save();hpRender();if(d.hmeet==="retry")finishLater(a);return;}
+  if(d.hpesMasuk!==undefined){t.disabled=true;try{await hpPesertaTempelMasuk(top);}finally{if(t.isConnected)t.disabled=false;}return;}
   if(d.hexUsulanSend!==undefined){t.disabled=true;try{await hpUsulanKirim(top);}finally{if(t.isConnected)t.disabled=false;}return;}
   if(d.husulanApprove!==undefined||d.husulanReject!==undefined){t.disabled=true;try{await hpTinjauUsulan(top,d.husulanApprove!==undefined?d.husulanApprove:d.husulanReject,d.husulanApprove!==undefined?"approved":"rejected");}finally{if(t.isConnected)t.disabled=false;}return;}
     if(d.hpustNewSave!==undefined){t.disabled=true;try{await hpPustakaTambah(top);}finally{if(t.isConnected)t.disabled=false;}return;}
@@ -5346,6 +5338,57 @@ async function hpHapusBukti(btn,evidenceId,top){
     snack("Bukti dihapus.");
   }finally{
     hpBuktiBusy(card,false);
+  }
+}
+async function hpPesertaTempelMasuk(top){
+  if(!top||top.tempelBusy)return;
+  hpLaporSync(top);
+  const KJ=globalThis.CEDC_KEGIATAN_JENIS;
+  const teks=String(top.tempelTeks||$('[data-htempel-teks]')?.value||"").trim();
+  if(!teks)throw new Error("Tempel minimal 1 baris atau pesan peserta terlebih dahulu.");
+  let parsed=[],pakaiAi=false,catatan="";
+  if(live){
+    top.tempelBusy=true;hpOverlay();
+    try{
+      const r=await CEDCPilot.bridge(google,"uraiPesertaAi",{teks});
+      if(Array.isArray(r?.peserta)){
+        parsed=r.peserta;
+        pakaiAi=!r.cadangan;
+        catatan=String(r.catatan||"").replace(/[\u2013\u2014]/g,"-").trim();
+      }
+    }catch{
+      parsed=KJ?.uraiTempelPeserta?KJ.uraiTempelPeserta(teks):[];
+      catatan="Daftar dirapikan otomatis karena AI sedang tidak tersedia.";
+    }finally{
+      top.tempelBusy=false;
+    }
+  }else{
+    parsed=KJ?.uraiTempelPeserta?KJ.uraiTempelPeserta(teks):[];
+  }
+  if(!parsed.length){
+    hpOverlay();
+    throw new Error("Belum ditemukan nama peserta yang bisa dirapikan. Coba periksa teks yang ditempel.");
+  }
+  top.peserta=(top.peserta||[]).filter(r=>String(r.nama||"").trim()||String(r.instansi||"").trim()||String(r.jabatan||"").trim());
+  const seen=new Set(top.peserta.map(r=>(String(r.nama||"").trim()+"|"+String(r.instansi||"").trim()).toLowerCase()));
+  let masuk=0;
+  parsed.forEach(r=>{
+    const nama=String(r.nama||"").replace(/[\u2013\u2014]/g,"-").trim().slice(0,120);
+    const instansi=String(r.instansi||"").replace(/[\u2013\u2014]/g,"-").trim().slice(0,150);
+    const jabatan=String(r.jabatan||"").replace(/[\u2013\u2014]/g,"-").trim().slice(0,100);
+    if(!nama&&!instansi)return;
+    const k=(nama+"|"+instansi).toLowerCase();
+    if(seen.has(k))return;
+    seen.add(k);
+    top.peserta.push({id:"",nama,instansi,jabatan});
+    masuk++;
+  });
+  top.tempelOpen=false;top.tempelTeks="";
+  hpOverlay();
+  if(typeof snack==="function"){
+    snack(pakaiAi
+      ?(masuk+" peserta dirapikan AI. Periksa kembali sebelum simpan.")
+      :(catatan||(masuk+" peserta dimasukkan ke daftar.")));
   }
 }
 async function hpUsulanKirim(top){
@@ -6181,15 +6224,36 @@ function hpAmbEl(){
   }
   return el;
 }
-function hpAmbRender(){
+let hpAmbHideT=0;
+function hpAmbRender(instant){
   const el=hpAmbEl(),s=sua;
-  if(!s||!s.ambient){el.classList.remove("on");el.hidden=true;return;}
+  if(!s||!s.ambient){
+    el.classList.remove("on");
+    clearTimeout(hpAmbHideT);hpAmbHideT=0;
+    if(instant||el.hidden){
+      el.hidden=true;
+      document.body.classList.remove("hp-amb-on","hp-amb-sheet");
+      return;
+    }
+    // Biarkan tombol footer tetap tersembunyi selama kapsul meluncur keluar (~240 md) agar tidak terjadi tekan tembus.
+    hpAmbHideT=setTimeout(()=>{
+      hpAmbHideT=0;
+      if(sua&&sua.ambient)return;
+      el.hidden=true;
+      document.body.classList.remove("hp-amb-on","hp-amb-sheet");
+    },240);
+    return;
+  }
+  clearTimeout(hpAmbHideT);hpAmbHideT=0;
+  document.body.classList.add("hp-amb-on");
+  const topO=typeof hpTop==="function"?hpTop()?.o:"";
+  document.body.classList.toggle("hp-amb-sheet",topO==="lapor"||topO==="detail");
   el.hidden=false;
   const card=$("[data-hamb-card]",el),stEl=$("[data-hamb-st]",el),subEl=$("[data-hamb-sub]",el);
   if(card)card.dataset.state=s.st||"dengar";
   if(stEl)stEl.textContent=TNY_AMB_STATUS[s.st]||"Silakan bicara...";
   if(subEl)subEl.textContent=s.targetLabel||"Formulir aktif";
-  requestAnimationFrame(()=>el.classList.add("on"));
+  requestAnimationFrame(()=>{if(sua&&sua.ambient)el.classList.add("on");});
 }
 function hpAmbientSuaraMulai(){
   if(!hpTanyaAda())return;
@@ -6471,7 +6535,7 @@ function hpSuaraStop(pesan,buka){
   tnyDiam(s);try{s.cin?.close();s.cout?.close();s.cin2?.close();}catch{}
   if(typeof s.sisa==="number")tny.sisaSuara=s.sisa;
   if(s.ambient){
-    hpAmbRender();
+    hpAmbRender(!!(buka&&s.draf&&!s.applied));
     if(pesan&&typeof snack==="function")snack(pesan);
     if(buka&&s.draf&&!s.applied)tnyBukaDraf(s.draf.jenis,s.draf.draf,true);
     return;
@@ -6484,15 +6548,30 @@ function hpSuaraStop(pesan,buka){
 // Panel ditutup atau halaman disembunyikan: hentikan mikrofon.
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&sua)hpSuaraStop("");});
 const TNY_STATUS={izin:"Meminta izin mikrofon...",token:"Menyiapkan...",sambung:"Menyambung...",dengar:"Mendengarkan. Silakan bicara.",bicara:"Tanya CEDC menjawab..."};
-// Selesai & Buka formulir bereaksi saat jari menyentuh (bukan menunggu click) selama sesi suara berjalan,
-// supaya ketukan tidak hilang saat transkrip masuk dan sesi suara langsung berhenti bersih sebelum formulir terbuka.
+// Selesai & Buka formulir pada lembar chat bereaksi saat jari menyentuh (supaya tidak hilang saat transkrip masuk).
+// Untuk kapsul ambient (#hpAmbOrb), pointerdown hanya menahan propagasi dan aksi berjalan saat click
+// (setelah jari diangkat) supaya tombol Simpan/Lapor di belakangnya tidak pernah menerima efek tekan tembus.
 document.addEventListener("pointerdown",e=>{
+  if(e.target.closest?.("#hpAmbOrb")){e.stopPropagation();return;}
   if(!sua)return;
-  if(e.target.closest?.('[data-hamb-stop]')){e.preventDefault();tnyTahanKirim=Date.now()+900;hpSuaraStop("",true);return;}
-  if(e.target.closest?.('[data-hamb-ketik]')){e.preventDefault();hpSuaraStop("");hpOpen("tanya",null,true);return;}
   if(e.target.closest?.('[data-hact="suara-stop"]')){e.preventDefault();tnyTahanKirim=Date.now()+1400;hpSuaraStop("",true);return;}
   const drafBtn=e.target.closest?.('[data-hact="tanya-draf"]');
   if(drafBtn){e.preventDefault();tnyTahanKirim=Date.now()+1200;const x=tny.m[+drafBtn.dataset.i];if(!x)return;sua.draf=null;hpSuaraStop("");tnyBukaHalus(x.j,x.d,260);}
+},true);
+document.addEventListener("click",e=>{
+  if(e.target.closest?.("[data-hamb-stop]")){
+    e.preventDefault();e.stopPropagation();
+    tnyTahanKirim=Date.now()+900;
+    if(sua)hpSuaraStop("",true);else hpAmbRender();
+    return;
+  }
+  if(e.target.closest?.("[data-hamb-ketik]")){
+    e.preventDefault();e.stopPropagation();
+    if(sua)hpSuaraStop("");
+    hpAmbRender(true);
+    hpOpen("tanya",null,true);
+    return;
+  }
 },true);
 
 // ===== 12_mulai.js
